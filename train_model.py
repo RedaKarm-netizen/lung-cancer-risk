@@ -38,6 +38,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import (
     GridSearchCV,
+    RepeatedStratifiedKFold,
     StratifiedKFold,
     cross_validate,
     train_test_split,
@@ -179,6 +180,118 @@ def tune_thresholds(y_true, y_score) -> dict:
         "recall_at_recall_95": round(float(recall[index]), 4),
         "precision_at_recall_95": round(float(precision[index]), 4),
     }
+
+
+def summarize_folds(folds_scores: dict, n_folds: int) -> dict:
+    summary = {}
+    for metric, values in folds_scores.items():
+        mean = float(np.mean(values))
+        std = float(np.std(values, ddof=1))
+        half = 1.96 * std / np.sqrt(n_folds)
+        summary[metric] = {
+            "mean": round(mean, 4),
+            "std": round(std, 4),
+            "ci95": [round(mean - half, 4), round(mean + half, 4)],
+        }
+    return summary
+
+
+def cost_analysis(y_true, y_score, selected_threshold: float, path) -> dict:
+    # Cost = w_fn * missed cancers + 1 * false alarms, tuned on validation only.
+    y_true = np.asarray(y_true)
+    y_score = np.asarray(y_score)
+    grid = np.round(np.linspace(0.01, 0.99, 99), 2)
+    weights = {"1:1": 1, "5:1": 5, "10:1": 10, "20:1": 20}
+    curves, summary = {}, {}
+    for label, w_fn in weights.items():
+        costs = []
+        for t in grid:
+            pred = (y_score >= t).astype(int)
+            tn, fp, fn, tp = confusion_matrix(y_true, pred, labels=[0, 1]).ravel()
+            costs.append(w_fn * fn + fp)
+        costs = np.asarray(costs)
+        # among equally cheap thresholds, report the highest one (fewest false alarms)
+        best = int(np.where(costs == costs.min())[0][-1])
+        opt_t = float(grid[best])
+        pred_opt = (y_score >= opt_t).astype(int)
+        _, fp_o, fn_o, _ = confusion_matrix(y_true, pred_opt, labels=[0, 1]).ravel()
+        pred_sel = (y_score >= selected_threshold).astype(int)
+        _, fp_s, fn_s, _ = confusion_matrix(y_true, pred_sel, labels=[0, 1]).ravel()
+        curves[label] = costs
+        summary[label] = {
+            "fn_weight": w_fn,
+            "optimal_threshold": round(opt_t, 3),
+            "fn_at_optimal": int(fn_o), "fp_at_optimal": int(fp_o),
+            "cost_at_optimal": int(costs[best]),
+            "fn_at_selected": int(fn_s), "fp_at_selected": int(fp_s),
+            "cost_at_selected": int(w_fn * fn_s + fp_s),
+        }
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+    colors = ["#00c9a7", "#4cc9f0", "#f4a261", "#e63946"]
+    for (label, costs), color in zip(curves.items(), colors):
+        ax.plot(grid, costs, lw=2, label=f"FN:FP = {label}", color=color)
+    ax.axvline(selected_threshold, ls="--", color="#dce6f0", lw=1.2,
+               label=f"Selected threshold = {selected_threshold:.2f}")
+    ax.set(xlabel="Decision threshold", ylabel="Total cost on validation split",
+           title="Medical-cost view: FN is k times costlier than FP")
+    ax.title.set_fontweight("bold")
+    ax.legend(facecolor="#1e2535", edgecolor="#2a3347", labelcolor="#dce6f0", fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return summary
+
+
+def analyze_errors(X, y, y_score, threshold: float) -> list:
+    preds = (y_score >= threshold).astype(int)
+    cases = []
+    for i in range(len(y)):
+        y_true = int(y.iloc[i])
+        if y_true == int(preds[i]):
+            continue
+        row = X.iloc[i]
+        cases.append({
+            "age": int(row["AGE"]),
+            "gender": "Male" if int(row["GENDER"]) == 1 else "Female",
+            "symptom_count": int(row["SYMPTOM_COUNT"]),
+            "symptoms": [c for c in SYMPTOMS if int(row[c]) == 1],
+            "probability": round(float(y_score[i]), 4),
+            "true_label": "Cancer" if y_true == 1 else "No cancer",
+            "predicted": "Cancer" if int(preds[i]) == 1 else "No cancer",
+            "error_type": "False positive" if y_true == 0 else "False negative",
+        })
+    return cases
+
+
+def bootstrap_ci(y_true, y_score, threshold: float, n_boot: int = 2000) -> dict:
+    rng = np.random.default_rng(SEED)
+    y_true = np.asarray(y_true)
+    y_score = np.asarray(y_score)
+    values = {k: [] for k in ("accuracy", "precision", "recall", "specificity", "f1", "roc_auc")}
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(y_true), len(y_true))
+        yt, ys = y_true[idx], y_score[idx]
+        if yt.min() == yt.max():
+            continue
+        yp = (ys >= threshold).astype(int)
+        tn, fp, fn, tp = confusion_matrix(yt, yp, labels=[0, 1]).ravel()
+        values["accuracy"].append(accuracy_score(yt, yp))
+        values["precision"].append(precision_score(yt, yp, zero_division=0))
+        values["recall"].append(recall_score(yt, yp, zero_division=0))
+        values["specificity"].append(tn / (tn + fp) if (tn + fp) else np.nan)
+        values["f1"].append(f1_score(yt, yp, zero_division=0))
+        values["roc_auc"].append(roc_auc_score(yt, ys))
+    out = {}
+    for metric, vals in values.items():
+        arr = np.asarray(vals, dtype=float)
+        arr = arr[~np.isnan(arr)]
+        out[metric] = {
+            "low": round(float(np.percentile(arr, 2.5)), 4),
+            "high": round(float(np.percentile(arr, 97.5)), 4),
+        }
+    return out
 
 
 def save_confusion_matrix(y_true, y_score, threshold, path):
@@ -403,33 +516,80 @@ def main():
     final.fit(fit_X, fit_y)
 
     calibration = {}
-    for name, method in {"isotonic": "isotonic", "sigmoid": "sigmoid"}.items():
+    calibrators = {}
+    for method in ("isotonic", "sigmoid"):
         calibrated = CalibratedClassifierCV(clone(final), cv=5, method=method)
         calibrated.fit(fit_X, fit_y)
-        calibration[name] = round(
+        calibrators[method] = calibrated
+        calibration[method] = round(
             float(brier_score_loss(y_val, calibrated.predict_proba(X_val)[:, 1])), 4)
 
     raw_brier = round(float(brier_score_loss(y_val, final.predict_proba(X_val)[:, 1])), 4)
     calibration["raw"] = raw_brier
     print(f"  Brier scores (lower is better): {calibration}")
 
+    best_method = min(calibration, key=calibration.get)
+    final_model = final if best_method == "raw" else calibrators[best_method]
+    print(f"  calibration chosen by validation Brier: {best_method}")
+
     curves = {}
-    for name in ("raw", "sigmoid"):
-        model = final if name == "raw" else CalibratedClassifierCV(
-            clone(final), cv=5, method="sigmoid").fit(fit_X, fit_y)
+    for name, model in (("raw", final), (best_method, final_model)):
+        if name in curves:
+            continue
         prob_true, prob_pred = calibration_curve(
             y_val, model.predict_proba(X_val)[:, 1], n_bins=5, strategy="quantile")
         curves[name] = (prob_true, prob_pred)
     save_calibration_plot(y_val, curves, ASSETS / "calibration.png")
 
+    print("\n[6b/7] Repeated 5x5 stratified CV (stability + 95% CI)")
+    if winner == "SMOTE":
+        cv_base = ImbPipeline([("smote", SMOTE(random_state=SEED)), ("model", rf())])
+    elif winner == "class_weight=balanced":
+        cv_base = rf(class_weight="balanced")
+    else:
+        cv_base = rf()
+    if best_method != "raw":
+        cv_model = CalibratedClassifierCV(cv_base, cv=3, method=best_method)
+    else:
+        cv_model = cv_base
+    repeated = cross_validate(
+        cv_model, X, y,
+        cv=RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=SEED),
+        scoring=SCORING, n_jobs=-1,
+    )
+    repeated_cv = summarize_folds(
+        {metric: repeated[f"test_{metric}"] for metric in SCORING},
+        n_folds=len(repeated["test_accuracy"]),
+    )
+    for metric in ("roc_auc", "f1", "recall"):
+        entry = repeated_cv[metric]
+        print(f"  {metric:<8} {entry['mean']:.3f} ± {entry['std']:.3f}  "
+              f"95% CI [{entry['ci95'][0]:.3f}, {entry['ci95'][1]:.3f}]")
+
     print("\n[7/7] Threshold tuning on validation, final evaluation on test")
-    val_score = final.predict_proba(X_val)[:, 1]
+    val_score = final_model.predict_proba(X_val)[:, 1]
     thresholds = tune_thresholds(y_val, val_score)
     print(f"  thresholds from validation: {thresholds}")
 
-    test_score = final.predict_proba(X_test)[:, 1]
+    test_score = final_model.predict_proba(X_test)[:, 1]
     dummy = DummyClassifier(strategy="most_frequent").fit(X_train, y_train)
     dummy_score = dummy.predict_proba(X_test)[:, 1]
+    test_boot = bootstrap_ci(y_test, test_score, thresholds["best_f1"])
+    cost_summary = cost_analysis(
+        y_val, val_score, thresholds["best_f1"], ASSETS / "cost_curve.png")
+    test_errors = analyze_errors(X_test, y_test, test_score, thresholds["best_f1"])
+    val_errors = analyze_errors(X_val, y_val, val_score, thresholds["best_f1"])
+    error_analysis = {
+        "threshold": thresholds["best_f1"],
+        "test_total": int(len(y_test)),
+        "test_errors": len(test_errors),
+        "false_positives": int(sum(e["error_type"] == "False positive" for e in test_errors)),
+        "false_negatives": int(sum(e["error_type"] == "False negative" for e in test_errors)),
+        "test_cases": test_errors,
+        "validation_total": int(len(y_val)),
+        "validation_errors": len(val_errors),
+        "validation_cases": val_errors,
+    }
 
     metrics = {
         "dataset": {
@@ -447,10 +607,15 @@ def main():
         "balancing_ablation_cv": ablation,
         "balancing_strategy_selected": winner,
         "brier_validation": calibration,
+        "calibration_selected": best_method,
+        "repeated_cv_5x5": repeated_cv,
         "thresholds_from_validation": thresholds,
         "test_at_0.5": binary_metrics(y_test, test_score, 0.5),
         "test_at_best_f1": binary_metrics(y_test, test_score, thresholds["best_f1"]),
         "test_at_recall_95": binary_metrics(y_test, test_score, thresholds["recall_95"]),
+        "test_bootstrap_ci": test_boot,
+        "cost_analysis": cost_summary,
+        "error_analysis": error_analysis,
         "dummy_test": binary_metrics(y_test, dummy_score, 0.5),
     }
 
@@ -463,13 +628,15 @@ def main():
     print("\nBuilding SHAP explanations on the test patients")
     metrics["shap_importance"] = explain_with_shap(final, X_train, X_test, ASSETS)
 
-    joblib.dump(final, ASSETS / "model.pkl")
+    joblib.dump(final_model, ASSETS / "model.pkl")
+    joblib.dump(final, ASSETS / "raw_model.pkl")
     joblib.dump(FEATURES, ASSETS / "feature_names.pkl")
     joblib.dump(SYMPTOMS, ASSETS / "symptom_cols.pkl")
     (ASSETS / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
     print(f"\nDone. Artifacts in {ASSETS}")
-    print(f"  best-F1 threshold {thresholds['best_f1']} | "
+    print(f"  calibration: {best_method} | "
+          f"best-F1 threshold {thresholds['best_f1']} | "
           f"recall@95% threshold {thresholds['recall_95']}")
 
 

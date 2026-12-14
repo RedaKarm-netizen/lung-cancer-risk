@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
+from io import BytesIO
 from pathlib import Path
+from urllib.parse import quote
 
 import joblib
 import numpy as np
 import pandas as pd
 import shap
 import streamlit as st
+from matplotlib.figure import Figure
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
@@ -21,10 +25,291 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+lang = st.sidebar.selectbox("🌐 Language / اللغة", ["English", "العربية"], key="lang")
+is_ar = lang == "العربية"
+
+T = {
+    "app_title": ("LUNG CANCER <span style='color:#e63946'>RISK</span>", "مخاطر <span style='color:#e63946'>سرطان الرئة</span>"),
+    "header_sub": ("Survey-based classifier · Random Forest · SHAP explanations", "مصنّف مبني على استبيان · غابة عشوائية · تفسيرات SHAP"),
+    "disclaimer": (
+        "⚠️ <strong>Educational demo only.</strong> Trained on a 276-patient public survey. "
+        "It is not a medical device and must never replace a physician's assessment.",
+        "⚠️ <strong>عرض تعليمي فقط.</strong> الموديل متدرب على استبيان عام فيه 276 مريض. "
+        "ده مش جهاز طبي ومش بديل عن تقييم الطبيب.",
+    ),
+    "sidebar_title": ("🔬 Patient input", "🔬 بيانات المريض"),
+    "gender": ("Gender", "النوع"),
+    "male": ("Male", "ذكر"),
+    "female": ("Female", "أنثى"),
+    "age": ("Age", "العمر"),
+    "symptoms_sec": ("Symptoms & risk factors", "الأعراض وعوامل الخطر"),
+    "smoking": ("Smoking", "التدخين"),
+    "yellow_fingers": ("Yellow fingers", "اصفرار الأصابع"),
+    "anxiety": ("Anxiety", "القلق"),
+    "peer_pressure": ("Peer pressure", "ضغط الأقران"),
+    "chronic_disease": ("Chronic disease", "مرض مزمن"),
+    "fatigue": ("Fatigue", "الإجهاد"),
+    "allergy": ("Allergy", "الحساسية"),
+    "wheezing": ("Wheezing", "أزيز التنفس"),
+    "alcohol": ("Alcohol consuming", "تناول الكحول"),
+    "coughing": ("Coughing", "الكحة"),
+    "shortness_breath": ("Shortness of breath", "ضيق التنفس"),
+    "swallowing": ("Swallowing difficulty", "صعوبة البلع"),
+    "chest_pain": ("Chest pain", "ألم الصدر"),
+    "symptom_count": ("Symptom count", "عدد الأعراض"),
+    "yes": ("Yes", "نعم"),
+    "no": ("No", "لا"),
+    "live_note": ("The result updates live as you change any answer.", "النتيجة بتتحدث تلقائياً مع أي تغيير في الإجابات."),
+    "tab_predict": ("🔮 Prediction", "🔮 التوقع"),
+    "tab_perf": ("📊 Performance", "📊 الأداء"),
+    "tab_data": ("📋 Dataset & EDA", "📋 البيانات والتحليل"),
+    "tab_log": ("🗂 Case log & stats", "🗂 سجل الحالات والإحصائيات"),
+    "tab_fail": ("⚠️ When the model fails", "⚠️ لما الموديل يغلط"),
+    "high_risk": ("HIGH RISK DETECTED", "احتمالية مرتفعة"),
+    "low_risk": ("LOW RISK", "احتمالية منخفضة"),
+    "cancer_prob": ("Cancer probability — <strong>{pct}%</strong>", "احتمالية الإصابة — <strong>{pct}%</strong>"),
+    "threshold_line": ("decision threshold = {thr}", "حد القرار = {thr}"),
+    "no_sym_text": ("No symptoms reported — probability <strong>&lt;5%</strong>", "لا توجد أعراض — الاحتمالية <strong>&lt;5%</strong>"),
+    "no_sym_note": (
+        "The survey covers 2–12 symptoms, so this is a low-risk floor, not a model score.",
+        "الاستبيان بيغطي من 2 لـ 12 عرض، فدي أقل قيمة منخفضة مش درجة الموديل الفعلية.",
+    ),
+    "ood_title": ("OUTSIDE TRAINING RANGE", "خارج نطاق التدريب"),
+    "ood_text": (
+        "The survey only contains patients with 2–12 symptoms, so a score for <strong>{count}</strong> "
+        "symptom is not comparable. Raw model score: {raw}% (not reliable).",
+        "الاستبيان فيه مرضى بـ 2 لـ 12 عرض بس، فالنسبة لـ <strong>{count}</strong> عرض مش مقارنة. "
+        "درجة الموديل الخام: {raw}% (غير موثوقة).",
+    ),
+    "risk_level": ("Risk level", "مستوى الخطر"),
+    "gauge_label": ("RISK SCORE", "درجة الخطر"),
+    "why": ("Why this result", "ليه النتيجة كده"),
+    "increased": ("increased risk", "زاد الخطر"),
+    "reduced": ("reduced risk", "قلل الخطر"),
+    "push_title": ("Factor push direction (SHAP)", "اتجاه تأثير العوامل (SHAP)"),
+    "shap_caption": (
+        "SHAP values show how much each input moved this prediction away from the dataset average. "
+        "86% of the survey's patients had cancer, so the baseline is already high — a negative value "
+        "means 'less risky than average', not 'safe'.",
+        "قيم SHAP بتوضح كل عامل حرّك التوقع قد إيه بعيد عن متوسط الداتا. 86% من مرضى الاستبيان "
+        "كان عندهم سرطان، فالمتوسط عالي أصلاً — القيمة السالبة معناها «أقل خطراً من المتوسط» مش «آمن».",
+    ),
+    "kpi_no_cancer": ("P(No cancer)", "احتمالية عدم الإصابة"),
+    "kpi_cancer": ("P(Cancer)", "احتمالية الإصابة"),
+    "kpi_symptoms": ("Symptoms reported", "الأعراض المسجلة"),
+    "save_case": ("💾 Save this case", "💾 احفظ الحالة"),
+    "download_pdf": ("📄 Download PDF report", "📄 تحميل تقرير PDF"),
+    "share_wa": ("🟢 Share on WhatsApp", "🟢 مشاركة على واتساب"),
+    "saved_msg": ("Case saved to the session log.", "الحالة اتحفظت في السجل."),
+    "wa_msg": (
+        "Lung Cancer Risk demo (educational, not a diagnosis)\nRisk score: {pct}%\nDecision: {label}\n"
+        "Symptoms reported: {count}/13\nDate: {date}",
+        "عرض تعليمي لمخاطر سرطان الرئة (مش تشخيص)\nدرجة الخطر: {pct}%\nالقرار: {label}\n"
+        "عدد الأعراض: {count}/13\nالتاريخ: {date}",
+    ),
+    "sub_cv": ("Cross-validation", "التحقق المتقاطع"),
+    "sub_test": ("Hold-out test", "اختبار الاحتفاظ"),
+    "sub_ablation": ("Balancing ablation", "تجربة الموازنة"),
+    "sub_diag": ("Diagnostics", "الرسومات"),
+    "cv_kpis": ("CV Accuracy", "CV F1", "CV Recall", "CV ROC-AUC", "CV AUC std"),
+    "cv_kpis_ar": ("دقة CV", "F1 CV", "استدعاء CV", "ROC-AUC CV", "انحراف AUC"),
+    "cv_caption": (
+        "Mean of 10 stratified folds on the cleaned dataset. The 42-patient hold-out set is reported in the next tab.",
+        "متوسط 10 طيات طبقية على البيانات بعد إزالة التكرار. مجموعة الاختبار (42 مريض) في التاب اللي بعدها.",
+    ),
+    "rep_title": ("Repeated 5×5 cross-validation", "تحقق متقاطع متكرر 5×5"),
+    "col_metric": ("Metric", "المقياس"),
+    "col_mean": ("Mean", "المتوسط"),
+    "col_std": ("Std", "الانحراف"),
+    "col_ci": ("95% CI", "فترة الثقة 95%"),
+    "rep_caption": (
+        "RepeatedStratifiedKFold (5 folds × 5 repeats = 25 fits) with the chosen calibration inside the "
+        "pipeline. 95% CI = mean ± 1.96·std/√25.",
+        "RepeatedStratifiedKFold (5 طيات × 5 تكرارات = 25 تدريب) مع المعايرة المختارة داخل الـ pipeline. "
+        "فترة الثقة 95% = المتوسط ± 1.96·الانحراف/√25.",
+    ),
+    "model_comparison": ("Model comparison", "مقارنة الموديلات"),
+    "comparison_caption": (
+        "A model that always predicts 'cancer' scores {pct}% accuracy — which is why accuracy alone is not enough on this dataset.",
+        "موديل دايمًا بيتوقع «سرطان» بيحقق دقة {pct}% — وعشان كده الدقة لوحدها مش كفاية على الداتا دي.",
+    ),
+    "threshold_caption2": (
+        "Threshold {thr:.2f} was chosen on the validation split. Confusion matrix: {tp} TP, {fp} FP, "
+        "{fn} FN, {tn} TN. Probabilities are calibrated with {cal}.",
+        "حد القرار {thr:.2f} اتظبط على بيانات التحقق. مصفوفة الالتباس: {tp} TP، {fp} FP، {fn} FN، "
+        "{tn} TN. الاحتمالات معايرة بـ {cal}.",
+    ),
+    "boot_caption": (
+        "Bootstrap 95% confidence intervals (2,000 resamples of the 42 test patients) — they show how "
+        "wide the uncertainty is with such a small test set.",
+        "فترات ثقة 95% بطريقة Bootstrap (2000 إعادة معاينة لـ 42 مريض اختبار) — بتوضح مدى عدم اليقين "
+        "مع مجموعة اختبار صغيرة كده.",
+    ),
+    "cm_title": ("Confusion matrix", "مصفوفة الالتباس"),
+    "ablation_title": ("Resampling inside each CV fold", "إعادة المعاينة داخل كل طية"),
+    "selected_strategy": (
+        "Selected strategy: <strong>{s}</strong>. Resampling did not beat plain training, so the imbalance "
+        "is handled through threshold selection instead.",
+        "الاستراتيجية المختارة: <strong>{s}</strong>. إعادة المعاينة مغلبتش التدريب العادي، فعدم التوازن "
+        "اتعالج عن طريق اختيار حد القرار.",
+    ),
+    "threshold_note": (
+        "The decision threshold is fixed at <strong>{thr:.2f}</strong>, tuned on the validation split for the "
+        "best F1. Lowering it in a clinical setting would increase recall at the cost of more false alarms; "
+        "it was never tuned on the test set.",
+        "حد القرار ثابت على <strong>{thr:.2f}</strong> واتظبط على بيانات التحقق لأفضل F1. تقليله في "
+        "الاستخدام الطبي هيزود الاستدعاء مقابل إنذارات كاذبة أكتر؛ ومظبطش على بيانات الاختبار.",
+    ),
+    "cost_title": ("Medical-cost analysis (validation split)", "تحليل التكلفة الطبية (بيانات التحقق)"),
+    "cost_caption": (
+        "Cost = (FN weight × missed cancers) + (1 × false alarms). Each weight is a hypothetical "
+        "assumption about how much worse a missed cancer is than a false alarm; the best threshold is "
+        "picked on validation only. The dashed line is the threshold used in the app.",
+        "التكلفة = (وزن FN × حالات السرطان الفايتة) + (1 × الإنذارات الكاذبة). كل وزن افتراض عن قد إيه "
+        "تفويت سرطان أسوأ من إنذار كاذب؛ وأفضل حد بيتختار على validation بس. الخط المتقطع هو الحد المستخدم في التطبيق.",
+    ),
+    "cost_col_ratio": ("FN:FP cost", "نسبة FN:FP"),
+    "cost_col_best": ("Best threshold", "أفضل حد"),
+    "cost_col_opt": ("Cost at best", "التكلفة عند الأفضل"),
+    "cost_col_sel": ("Cost at {thr:.2f}", "التكلفة عند {thr:.2f}"),
+    "diag_caption": (
+        "Probabilities are calibrated with '{cal}' (selected by validation Brier score); SHAP values "
+        "come from the underlying Random Forest.",
+        "الاحتمالات معايرة بـ '{cal}' (مختارة بدرجة Brier على validation)؛ وقيم SHAP جاية من الغابة "
+        "العشوائية الأساسية.",
+    ),
+    "roc_title": ("ROC and precision-recall curves", "منحنيات ROC و Precision-Recall"),
+    "calib_title": ("Calibration on the validation split", "معايرة الاحتمالات على بيانات التحقق"),
+    "shap_beeswarm_title": ("SHAP — per-patient impact", "SHAP — تأثير كل عامل لكل مريض"),
+    "shap_bar_title": ("SHAP — global importance", "SHAP — الأهمية العامة للعوامل"),
+    "raw_records": ("Raw records", "السجلات الخام"),
+    "after_dedup": ("After de-duplication", "بعد إزالة التكرار"),
+    "cancer_cases": ("Cancer cases", "حالات سرطان"),
+    "no_cancer_cases": ("No-cancer cases", "حالات بدون سرطان"),
+    "key_finding": (
+        "<strong>Key finding:</strong> the target is almost a function of how many symptoms a patient "
+        "reports. That is a property of this public survey, not of the model — and it is why a single "
+        "symptom count predicts nearly as well as the full feature set.",
+        "<strong>ملاحظة أساسية:</strong> الهدف تقريباً دالة في عدد الأعراض اللي المريض بيقولها. دي خاصية "
+        "في الاستبيان العام ده مش في الموديل — وعشان كده عدد الأعراض لوحده بيتوقع تقريباً بنفس كفاءة كل الخصائص.",
+    ),
+    "eda_class_title": ("Class distribution", "توزيع الفئات"),
+    "eda_symptom_title": ("Symptoms reported vs. diagnosis", "عدد الأعراض مقابل التشخيص"),
+    "encoded_dataset": ("Encoded dataset", "البيانات بعد الترميز"),
+    "log_title": ("Saved cases (this session)", "الحالات المحفوظة (الجلسة الحالية)"),
+    "log_caption": (
+        "Cases are kept in this browser session only — nothing is stored on a server. Save a case from the Prediction tab.",
+        "الحالات محفوظة في الجلسة الحالية بس — مفيش حاجة بتتخزن على سيرفر. احفظ حالة من تاب التوقع.",
+    ),
+    "empty_log": (
+        "No saved cases yet. Press 'Save this case' in the Prediction tab, or load demo cases below.",
+        "لسه مفيش حالات محفوظة. اضغط «احفظ الحالة» في تاب التوقع، أو حمّل حالات تجريبية من تحت.",
+    ),
+    "load_demo": ("🎬 Load 4 demo cases", "🎬 تحميل 4 حالات تجريبية"),
+    "clear_log": ("🗑 Clear log", "🗑 مسح السجل"),
+    "remove_case": ("Remove case", "حذف حالة"),
+    "compare_title": ("Compare two cases", "مقارنة حالتين"),
+    "choose_a": ("Case A", "الحالة أ"),
+    "choose_b": ("Case B", "الحالة ب"),
+    "agg_title": ("Aggregate statistics", "إحصائيات مجمعة"),
+    "agg_total": ("Saved cases", "الحالات المحفوظة"),
+    "agg_mean": ("Mean risk score", "متوسط درجة الخطر"),
+    "agg_high": ("High-risk", "مرتفعة الخطر"),
+    "agg_low": ("Low-risk / floor", "منخفضة"),
+    "agg_ood": ("Outside range", "خارج النطاق"),
+    "common_symptoms": ("Most frequently reported factors", "أكثر العوامل تكراراً"),
+    "agg_chart": ("Risk score per saved case", "درجة الخطر لكل حالة محفوظة"),
+    "need_two": ("Save at least two cases to compare them.", "احفظ حالتين على الأقل عشان تقارنهم."),
+    "cases_col": ("Case", "الحالة"),
+    "time_col": ("Time", "الوقت"),
+    "fail_title": ("When the model fails", "لما الموديل يغلط"),
+    "fail_intro": (
+        "Errors are shown openly instead of hidden. This page lists the test-set mistakes at the "
+        "validation-tuned threshold and the structural blind spots behind them.",
+        "الأخطاء معروضة بوضوح مش مخفية. الصفحة دي بتوضح أخطاء مجموعة الاختبار عند حد القرار اللي اتظبط "
+        "على validation، والأسباب الهيكلية وراها.",
+    ),
+    "fail_kpi_errors": ("Test errors", "أخطاء الاختبار"),
+    "fail_kpi_fn": ("False negatives (missed)", "سلبيات كاذبة (فايتة)"),
+    "fail_kpi_fp": ("False positives (false alarms)", "إيجابيات كاذبة (إنذار كاذب)"),
+    "fail_kpi_val": ("Validation errors", "أخطاء التحقق"),
+    "fail_table_title": ("Misclassified test patients", "مرضى الاختبار اللي الموديل غلط فيهم"),
+    "col_age": ("Age", "العمر"),
+    "col_gender": ("Gender", "النوع"),
+    "col_count": ("Symptoms", "عدد الأعراض"),
+    "col_factors": ("Reported factors", "العوامل المسجلة"),
+    "col_true": ("True label", "الحقيقة"),
+    "col_prob": ("Probability", "الاحتمالية"),
+    "col_pred": ("Predicted", "التوقع"),
+    "col_type": ("Error type", "نوع الخطأ"),
+    "fail_none": ("No test-set errors at this threshold.", "مفيش أخطاء في مجموعة الاختبار عند الحد ده."),
+    "fail_fn_none": ("No missed cancers in the test set at this threshold.", "مفيش حالات سرطان فايتة في مجموعة الاختبار عند الحد ده."),
+    "fail_insight": (
+        "<strong>Reading the errors:</strong> both mistakes are healthy patients whom the model ranked "
+        "above the threshold. In this survey the label closely follows the symptom count, so healthy "
+        "patients with many reported symptoms sit exactly where the model expects cancer. They are the "
+        "price of keeping recall at 100% (zero missed cancers).",
+        "<strong>قراءة الأخطاء:</strong> الخطأين عبارة عن مرضى أصحاء الموديل حطهم فوق الحد. في الاستبيان "
+        "ده التشخيص مرتبط جداً بعدد الأعراض، فالأصحاء اللي بيقولوا أعراض كتير بيقعوا بالظبط في المنطقة "
+        "اللي الموديل متوقع فيها سرطان. ده هو الثمن مقابل إن الاستدعاء 100% (صفر سرطان فايت).",
+    ),
+    "blind_title": ("Known blind spots", "نقاط الضعف المعروفة"),
+    "blind_1": (
+        "<strong>0–1 symptoms:</strong> the training survey has no such patients, so raw scores there are "
+        "extrapolation — the app shows a &lt;5% floor for 0 symptoms and an amber warning for 1 symptom.",
+        "<strong>0–1 عرض:</strong> الاستبيان مفيهوش مرضى كده، فأي درجة هناك استنتاج خارج النطاق — التطبيق "
+        "بيعرض أقل من 5% لما مفيش أعراض، وتحذير برتقالي لعرض واحد.",
+    ),
+    "blind_2": (
+        "<strong>The label mirrors the symptom count:</strong> most remaining errors sit on the boundary "
+        "between many symptoms and no cancer.",
+        "<strong>التشخيص متساوي تقريباً مع عدد الأعراض:</strong> أغلب الأخطاء المتبقية على الحد بين أعراض كتير وعدم وجود سرطان.",
+    ),
+    "blind_3": (
+        "<strong>Only 6 healthy patients in the test set:</strong> one false alarm moves specificity by "
+        "about 17 points, which is why bootstrap confidence intervals are reported alongside every headline number.",
+        "<strong>6 مرضى أصحاء بس في مجموعة الاختبار:</strong> إنذار كاذب واحد بيحرك الـ specificity حوالي "
+        "17 نقطة، وعشان كده فترات الثقة بتُعرض جنب كل رقم رئيسي.",
+    ),
+    "threshold_used": (
+        "Threshold used: {thr:.2f} (validation-tuned best-F1, never tuned on the test set).",
+        "الحد المستخدم: {thr:.2f} (أفضل F1 من validation، ومظبطش على الاختبار).",
+    ),
+    "fail_factors": ("Reported", "مسجل"),
+}
+
+
+def t(key: str, **kwargs) -> str:
+    en, ar = T[key]
+    text = ar if is_ar else en
+    return text.format(**kwargs) if kwargs else text
+
+
+FEATURE_KEYS = {
+    "AGE": "age", "GENDER": "gender", "SYMPTOM_COUNT": "symptom_count",
+    "SMOKING": "smoking", "YELLOW_FINGERS": "yellow_fingers", "ANXIETY": "anxiety",
+    "PEER_PRESSURE": "peer_pressure", "CHRONIC_DISEASE": "chronic_disease",
+    "FATIGUE": "fatigue", "ALLERGY": "allergy", "WHEEZING": "wheezing",
+    "ALCOHOL_CONSUMING": "alcohol", "COUGHING": "coughing",
+    "SHORTNESS_OF_BREATH": "shortness_breath", "SWALLOWING_DIFFICULTY": "swallowing",
+    "CHEST_PAIN": "chest_pain",
+}
+
+
+def feature_label(feature: str) -> str:
+    return t(FEATURE_KEYS[feature]) if feature in FEATURE_KEYS else feature.replace("_", " ").title()
+
+
+rtl_css = """
+.stApp{direction:rtl;}
+[data-testid="stSidebar"]{direction:rtl;}
+.stApp, .stApp *{font-family:'Cairo','Nunito',sans-serif!important;}
+""" if is_ar else ""
+
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@300;400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@300;400;600;700&family=Cairo:wght@400;600;700&display=swap');
 :root{--bg:#0e1117;--surface:#161b25;--surface2:#1e2535;--border:#2a3347;
       --accent:#e63946;--accent2:#00c9a7;--text:#dce6f0;--muted:#6a7d96;}
 html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!important;color:var(--text);}
@@ -35,10 +320,10 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
 [data-testid="stSidebar"] label{font-size:.78rem!important;letter-spacing:.05em;
     text-transform:uppercase;color:var(--muted)!important;font-weight:700!important;}
 .stTabs [data-baseweb="tab-list"]{background:var(--surface)!important;border-radius:10px;
-    padding:4px;gap:4px;border:1px solid var(--border);width:fit-content;}
+    padding:4px;gap:4px;border:1px solid var(--border);width:fit-content;max-width:100%;flex-wrap:wrap;}
 .stTabs [data-baseweb="tab"]{font-weight:700!important;font-size:.82rem!important;
     letter-spacing:.04em;color:var(--muted)!important;background:transparent!important;
-    border-radius:8px!important;padding:8px 18px!important;border:none!important;}
+    border-radius:8px!important;padding:8px 16px!important;border:none!important;}
 .stTabs [aria-selected="true"]{background:var(--accent)!important;color:white!important;}
 [data-testid="stDataFrame"]{border-radius:10px;overflow:hidden;}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;
@@ -47,7 +332,7 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
           color:var(--muted);margin-bottom:6px;}
 .kpi .val{font-family:'Bebas Neue',sans-serif;font-size:2.2rem;color:var(--accent2);line-height:1;}
 .kpi .val.danger{color:var(--accent);}
-.result{border-radius:16px;padding:20px 26px;text-align:center;}
+.result{border-radius:16px;padding:18px 24px;text-align:center;}
 .result.high{background:linear-gradient(135deg,#3a0a0e,#5c1016);border:1px solid var(--accent);}
 .result.low{background:linear-gradient(135deg,#022e28,#034a3e);border:1px solid var(--accent2);}
 .result .lbl{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:.1em;line-height:1.05;}
@@ -61,13 +346,31 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
 .pill{border-radius:20px;padding:3px 12px;font-size:.76rem;font-weight:700;}
 .pill.up{background:rgba(230,57,70,.18);color:#f08080;}
 .pill.down{background:rgba(0,201,167,.16);color:#4fe0c4;}
-.stButton > button{background:linear-gradient(135deg,var(--accent),#b5121f)!important;
+.pushrow{display:flex;align-items:center;gap:8px;direction:ltr;margin-bottom:7px;font-size:.8rem;}
+.pushname{width:34%;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pushbar{position:relative;flex:1;height:12px;background:#1e2535;border-radius:6px;}
+.pushaxis{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#2a3347;}
+.pushfill{position:absolute;top:0;height:100%;border-radius:6px;}
+.pushfill.up{left:50%;background:#e63946;}
+.pushfill.down{right:50%;background:#00c9a7;}
+.pushval{width:64px;text-align:right;color:#6a7d96;font-variant-numeric:tabular-nums;}
+.stButton > button,.stDownloadButton > button,.stLinkButton > a{background:linear-gradient(135deg,var(--accent),#b5121f)!important;
     color:white!important;border:none!important;border-radius:10px!important;
-    font-family:'Bebas Neue',sans-serif!important;font-size:1.1rem!important;
-    letter-spacing:.12em!important;box-shadow:0 4px 18px rgba(230,57,70,.3)!important;}
-.stButton > button:hover{opacity:.88;}
+    font-family:'Bebas Neue','Cairo',sans-serif!important;font-size:1rem!important;
+    letter-spacing:.08em!important;box-shadow:0 4px 18px rgba(230,57,70,.3)!important;}
+.stLinkButton > a{background:linear-gradient(135deg,#128c4a,#0b6b37)!important;}
+.stButton > button:hover,.stDownloadButton > button:hover{opacity:.88;}
+@media (max-width:640px){
+  .main .block-container{padding:1rem .7rem!important;}
+  .kpi{padding:12px 10px;}
+  .kpi .val{font-size:1.5rem;}
+  .result .lbl{font-size:1.35rem;}
+  .result{padding:14px 12px;}
+  .pushname{width:40%;}
+  .sec{font-size:1.1rem;}
+}
 </style>
-""",
+""" + (f"<style>{rtl_css}</style>" if rtl_css else ""),
     unsafe_allow_html=True,
 )
 
@@ -75,10 +378,11 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
 @st.cache_resource
 def load_assets():
     model = joblib.load(ASSETS / "model.pkl")
+    raw_model = joblib.load(ASSETS / "raw_model.pkl")
     features = joblib.load(ASSETS / "feature_names.pkl")
     symptoms = joblib.load(ASSETS / "symptom_cols.pkl")
     metrics = json.loads((ASSETS / "metrics.json").read_text(encoding="utf-8"))
-    explainer = shap.TreeExplainer(model)
+    explainer = shap.TreeExplainer(raw_model)
     return model, features, symptoms, metrics, explainer
 
 
@@ -96,187 +400,333 @@ def shap_contributions(row: pd.DataFrame) -> pd.Series:
     return pd.Series(values.ravel(), index=row.columns)
 
 
+def compute_case(inputs: dict) -> dict:
+    row = pd.DataFrame([inputs])[["GENDER", "AGE"] + SYMPTOMS]
+    row["SYMPTOM_COUNT"] = row[SYMPTOMS].sum(axis=1)
+    row = row[FEATURES]
+    probability = float(model.predict_proba(row)[0, 1])
+    count = int(row["SYMPTOM_COUNT"].iloc[0])
+    no_symptoms = count == 0
+    outside_range = count == 1
+    display = 0.02 if no_symptoms else probability
+    if no_symptoms:
+        decision, colour = "floor", "#00c9a7"
+    elif outside_range:
+        decision, colour = "ood", "#f4a261"
+    elif probability >= threshold_default:
+        decision, colour = "high", "#e63946"
+    else:
+        decision, colour = "low", "#00c9a7"
+    contribution = shap_contributions(row).sort_values(key=np.abs, ascending=False)
+    return {
+        "inputs": dict(inputs), "probability": probability, "display": display,
+        "count": count, "decision": decision, "colour": colour,
+        "contribution": contribution, "row": row,
+    }
+
+
+def gauge_svg(value: float, colour: str, text: str) -> str:
+    radius = 70
+    length = np.pi * radius
+    offset = length * (1 - max(0.0, min(1.0, value)))
+    label = t("gauge_label")
+    return f"""
+<div style="display:flex;justify-content:center;margin-top:12px">
+<svg viewBox="0 0 200 126" width="215" style="max-width:100%;overflow:visible">
+  <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="#1e2535" stroke-width="16" stroke-linecap="round"/>
+  <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="{colour}" stroke-width="16"
+        stroke-linecap="round" stroke-dasharray="{length:.1f}" stroke-dashoffset="{offset:.1f}"
+        style="transition:stroke-dashoffset .6s ease, stroke .3s ease"/>
+  <text x="100" y="94" text-anchor="middle" font-size="30" font-weight="700" fill="{colour}"
+        font-family="'Bebas Neue','Cairo',sans-serif">{text}</text>
+  <text x="100" y="118" text-anchor="middle" font-size="10" fill="#6a7d96" letter-spacing="1">{label}</text>
+</svg></div>"""
+
+
+def push_chart(contribution: pd.Series) -> str:
+    top = contribution.head(5)
+    max_abs = max(float(top.abs().max()), 1e-9)
+    rows = []
+    for feature, value in top.items():
+        width = min(50.0, abs(float(value)) / max_abs * 50.0)
+        direction = "up" if value > 0 else "down"
+        rows.append(
+            f"<div class='pushrow'><div class='pushname'>{feature_label(feature)}</div>"
+            f"<div class='pushbar'><div class='pushaxis'></div>"
+            f"<div class='pushfill {direction}' style='width:{width:.1f}%'></div></div>"
+            f"<div class='pushval'>{float(value):+.3f}</div></div>"
+        )
+    return (
+        f"<div style='background:#161b25;border:1px solid #2a3347;border-radius:10px;"
+        f"padding:12px 14px;margin:10px 0'>"
+        f"<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
+        f"color:#6a7d96;margin-bottom:8px'>{t('push_title')}</div>{''.join(rows)}</div>"
+    )
+
+
+def decision_text(decision: str, probability: float, display: float) -> tuple[str, str]:
+    if decision == "floor":
+        return "LOW RISK", "<5%"
+    if decision == "ood":
+        return "OUTSIDE RANGE", f"{probability * 100:.1f}%"
+    if decision == "high":
+        return "HIGH RISK", f"{display * 100:.1f}%"
+    return "LOW RISK", f"{display * 100:.1f}%"
+
+
+def build_case_pdf(result: dict) -> bytes:
+    inputs = result["inputs"]
+    now = datetime.now()
+    fig = Figure(figsize=(8.27, 11.69))
+    fig.patch.set_facecolor("white")
+    left, right = 0.07, 0.93
+    y = 0.95
+
+    def line(text: str, size: float = 10.5, weight: str = "normal", color: str = "#1a1a1a", gap: float = 0.024):
+        nonlocal y
+        fig.text(left, y, text, fontsize=size, fontweight=weight, color=color, va="top")
+        y -= gap
+
+    line("LUNG CANCER RISK — CASE REPORT", 17, "bold", "#b5121f", 0.034)
+    line(f"Generated: {now:%Y-%m-%d %H:%M}   |   Educational demo — not a medical diagnosis", 9.5, color="#555555", gap=0.032)
+    line("EDUCATIONAL DEMO ONLY. This report comes from a statistical model trained on a 276-patient public", 9.5, "bold", "#8a4b00", 0.018)
+    line("survey. It is not a medical device and must never replace a physician's assessment.", 9.5, "bold", "#8a4b00", 0.034)
+
+    line("1. Patient input", 12.5, "bold", "#161b25", 0.026)
+    gender = "Male" if inputs["GENDER"] == 1 else "Female"
+    line(f"Gender: {gender}      Age: {inputs['AGE']}      Symptoms reported: {result['count']} / 13", 10.5)
+    reported = [feature_label(s) for s in SYMPTOMS if inputs.get(s, 0) == 1]
+    line("Reported factors: " + (", ".join(reported) if reported else "none"), 10.5, gap=0.034)
+
+    line("2. Result", 12.5, "bold", "#161b25", 0.026)
+    if result["decision"] == "floor":
+        verdict, detail = "LOW RISK - No symptoms reported (probability <5%)", (
+            "The survey covers 2-12 symptoms, so this is a low-risk floor, not a model score.")
+        colour = "#0a7d68"
+    elif result["decision"] == "ood":
+        verdict = f"OUTSIDE TRAINING RANGE - raw model score {result['probability'] * 100:.1f}% (not reliable)"
+        detail = "The survey only contains patients with 2-12 symptoms; 1 symptom is outside that range."
+        colour = "#a35a00"
+    elif result["decision"] == "high":
+        verdict = f"HIGH RISK DETECTED - cancer probability {result['display'] * 100:.1f}%"
+        detail = f"Probability is above the decision threshold ({threshold_default:.2f})."
+        colour = "#c1121f"
+    else:
+        verdict = f"LOW RISK - cancer probability {result['display'] * 100:.1f}%"
+        detail = f"Probability is below the decision threshold ({threshold_default:.2f})."
+        colour = "#0a7d68"
+    line(verdict, 12, "bold", colour, 0.024)
+    line(detail, 10, gap=0.022)
+    line(f"Decision threshold: {threshold_default:.2f} (tuned on the validation split, never on the test set)", 9.5, color="#555555", gap=0.034)
+
+    line("3. Top factors behind this result (SHAP)", 12.5, "bold", "#161b25", 0.026)
+    for feature, value in result["contribution"].head(3).items():
+        direction = "increased risk" if value > 0 else "reduced risk"
+        line(f"  - {feature_label(feature)}: {direction} ({float(value):+.3f})", 10.5, gap=0.024)
+    line("SHAP values show how much each input moved this prediction away from the dataset average.", 9.5, color="#555555", gap=0.04)
+
+    line("4. How to read this", 12.5, "bold", "#161b25", 0.026)
+    for text in [
+        "- The model is a calibrated Random Forest evaluated on 42 held-out patients: recall 100%, specificity 66.7%.",
+        "- 86% of the survey's patients had cancer and the label closely follows the symptom count.",
+        "- Probabilities are calibrated with isotonic regression and may be overconfident on new data.",
+        "- This report is for learning and demonstration; any clinical decision needs a physician and real tests.",
+    ]:
+        line(text, 10, gap=0.022)
+
+    fig.text(left, 0.06, "Lung Cancer Risk — Survey Classifier demo   |   Python · scikit-learn · SHAP · Streamlit",
+             fontsize=8.5, color="#777777")
+    buffer = BytesIO()
+    fig.savefig(buffer, format="pdf")
+    return buffer.getvalue()
+
+
 st.markdown(
-    """
+    f"""
 <div style="display:flex;align-items:center;gap:14px">
   <div style="font-size:2.5rem;line-height:1">🫁</div>
   <div>
-    <div style="font-family:'Bebas Neue';font-size:2.2rem;letter-spacing:.12em">
-      LUNG CANCER <span style="color:#e63946">RISK</span></div>
+    <div style="font-family:'Bebas Neue','Cairo',sans-serif;font-size:2.2rem;letter-spacing:.12em">
+      {t('app_title')}</div>
     <div style="font-size:.78rem;color:#6a7d96;letter-spacing:.06em;text-transform:uppercase">
-      Survey-based classifier · Random Forest · SHAP explanations</div>
+      {t('header_sub')}</div>
   </div>
 </div>
 <div style="background:#1e2535;border:1px solid #f4a261;border-radius:10px;padding:12px 18px;
             margin:12px 0;font-size:.84rem">
-  ⚠️ <strong>Educational demo only.</strong> Trained on a 276-patient public survey.
-  It is not a medical device and must never replace a physician's assessment.
+  {t('disclaimer')}
 </div>
 """,
     unsafe_allow_html=True,
 )
 
+if "cases" not in st.session_state:
+    st.session_state.cases = []
+
+YN_LABELS = lambda value: t("yes") if value == "Yes" else t("no")
+
 with st.sidebar:
     st.markdown(
-        "<div style='font-family:Bebas Neue;font-size:1.3rem;letter-spacing:.12em;"
-        "border-bottom:1px solid #2a3347;padding-bottom:10px;margin-bottom:16px'>"
-        "🔬 Patient input</div>",
+        f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.3rem;letter-spacing:.12em;"
+        f"border-bottom:1px solid #2a3347;padding-bottom:10px;margin-bottom:16px'>{t('sidebar_title')}</div>",
         unsafe_allow_html=True,
     )
-    gender = st.radio("Gender", ["Male", "Female"], horizontal=True)
-    age = st.slider("Age", 20, 90, 55)
+    gender = st.radio(
+        t("gender"), ["Male", "Female"], horizontal=True, key="gender_w",
+        format_func=lambda v: t(v.lower()),
+    )
+    age = st.slider(t("age"), 20, 90, 55)
+    smoking_on = st.toggle(t("smoking"), value=False, key="smoking_w")
 
     st.markdown(
-        "<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
-        "color:#6a7d96;margin:16px 0 10px;border-top:1px solid #2a3347;padding-top:14px'>"
-        "Symptoms & risk factors</div>",
+        f"<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
+        f"color:#6a7d96;margin:16px 0 10px;border-top:1px solid #2a3347;padding-top:14px'>"
+        f"{t('symptoms_sec')}</div>",
         unsafe_allow_html=True,
     )
 
-    def yn(label: str, key: str) -> int:
-        return 1 if st.radio(label, ["Yes", "No"], index=1, horizontal=True, key=key) == "Yes" else 0
+    def yn(label_key: str, key: str) -> int:
+        choice = st.radio(
+            t(label_key), ["Yes", "No"], index=1, horizontal=True, key=key, format_func=YN_LABELS
+        )
+        return 1 if choice == "Yes" else 0
 
     answers = {
-        "SMOKING": yn("Smoking", "sm"),
-        "YELLOW_FINGERS": yn("Yellow fingers", "yf"),
-        "ANXIETY": yn("Anxiety", "ax"),
-        "PEER_PRESSURE": yn("Peer pressure", "pp"),
-        "CHRONIC_DISEASE": yn("Chronic disease", "cd"),
-        "FATIGUE": yn("Fatigue", "ft"),
-        "ALLERGY": yn("Allergy", "al"),
-        "WHEEZING": yn("Wheezing", "wh"),
-        "ALCOHOL_CONSUMING": yn("Alcohol consuming", "ac"),
-        "COUGHING": yn("Coughing", "cg"),
-        "SHORTNESS_OF_BREATH": yn("Shortness of breath", "sb"),
-        "SWALLOWING_DIFFICULTY": yn("Swallowing difficulty", "sd"),
-        "CHEST_PAIN": yn("Chest pain", "cp"),
+        "SMOKING": 1 if smoking_on else 0,
+        "YELLOW_FINGERS": yn("yellow_fingers", "yf"),
+        "ANXIETY": yn("anxiety", "ax"),
+        "PEER_PRESSURE": yn("peer_pressure", "pp"),
+        "CHRONIC_DISEASE": yn("chronic_disease", "cd"),
+        "FATIGUE": yn("fatigue", "ft"),
+        "ALLERGY": yn("allergy", "al"),
+        "WHEEZING": yn("wheezing", "wh"),
+        "ALCOHOL_CONSUMING": yn("alcohol", "ac"),
+        "COUGHING": yn("coughing", "cg"),
+        "SHORTNESS_OF_BREATH": yn("shortness_breath", "sb"),
+        "SWALLOWING_DIFFICULTY": yn("swallowing", "sd"),
+        "CHEST_PAIN": yn("chest_pain", "cp"),
     }
+    st.caption(t("live_note"))
 
-    st.markdown("<br>", unsafe_allow_html=True)
-    threshold = threshold_default
-    predict = st.button("⚡ RUN PREDICTION")
+inputs = {"GENDER": 1 if gender == "Male" else 0, "AGE": int(age), **answers}
+result = compute_case(inputs)
+probability = result["probability"]
+display = result["display"]
+count = result["count"]
+decision = result["decision"]
+contribution = result["contribution"]
+row = result["row"]
 
-tab_predict, tab_perf, tab_data = st.tabs(
-    ["🔮 Prediction", "📊 Model performance", "📋 Dataset & EDA"]
+tab_predict, tab_perf, tab_data, tab_log, tab_fail = st.tabs(
+    [t("tab_predict"), t("tab_perf"), t("tab_data"), t("tab_log"), t("tab_fail")]
 )
 
 with tab_predict:
-    if predict:
-        row = pd.DataFrame(
-            [{**{"GENDER": 1 if gender == "Male" else 0, "AGE": age}, **answers}]
-        )
-        row["SYMPTOM_COUNT"] = row[SYMPTOMS].sum(axis=1)
-        row = row[FEATURES]
-
-        probability = float(model.predict_proba(row)[0, 1])
-        count = int(row["SYMPTOM_COUNT"].iloc[0])
-        no_symptoms = count == 0
-        outside_range = count == 1
-        display = 0.02 if no_symptoms else probability
-        flagged = not no_symptoms and probability >= threshold
-        contribution = shap_contributions(row).sort_values(key=np.abs, ascending=False)
-
-        left, right = st.columns([3, 2], gap="large")
-        with left:
-            if no_symptoms:
-                st.markdown(
-                    f"<div class='result low'><div class='lbl' style='color:#00c9a7'>LOW RISK</div>"
-                    f"<div class='sub'>No symptoms reported — probability <strong>&lt;5%</strong>"
-                    f"<br><span style='font-size:.78rem'>The survey covers 2–12 symptoms, so this "
-                    f"is a low-risk floor, not a model score.</span></div></div>",
-                    unsafe_allow_html=True,
-                )
-            elif outside_range:
-                st.markdown(
-                    f"<div class='result' style='background:linear-gradient(135deg,#3a2a05,#5c4408);"
-                    f"border:1px solid #f4a261'>"
-                    f"<div class='lbl' style='color:#f4a261'>OUTSIDE TRAINING RANGE</div>"
-                    f"<div class='sub'>The survey only contains patients with 2–12 symptoms, "
-                    f"so a score for <strong>{count}</strong> symptom is not comparable. "
-                    f"Raw model score: {probability * 100:.1f}% (not reliable).</div></div>",
-                    unsafe_allow_html=True,
-                )
-            else:
-                cls = "high" if flagged else "low"
-                colour = "#e63946" if flagged else "#00c9a7"
-                label = "HIGH RISK DETECTED" if flagged else "LOW RISK"
-                st.markdown(
-                    f"<div class='result {cls}'><div class='lbl' style='color:{colour}'>{label}</div>"
-                    f"<div class='sub'>Cancer probability — <strong>{probability * 100:.1f}%</strong>"
-                    f"<br>decision threshold = {threshold:.2f}</div></div>",
-                    unsafe_allow_html=True,
-                )
-
-            if no_symptoms:
-                colour = "#00c9a7"
-            elif outside_range:
-                colour = "#f4a261"
-            else:
-                colour = "#e63946" if flagged else "#00c9a7"
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        if decision == "floor":
             st.markdown(
-                f"""
-<div style="background:#161b25;border:1px solid #2a3347;border-radius:10px;
-            padding:14px 18px;margin-top:14px">
-  <div style="display:flex;justify-content:space-between;font-size:.75rem;color:#6a7d96;
-              font-weight:700;text-transform:uppercase">
-    <span>Risk level</span><span style="color:{colour}">{display * 100:.1f}%</span></div>
-  <div style="background:#1e2535;border-radius:6px;height:12px;margin-top:8px;overflow:hidden">
-    <div style="width:{display * 100:.0f}%;height:100%;background:{colour}"></div></div>
-</div>""",
+                f"<div class='result low'><div class='lbl' style='color:#00c9a7'>{t('low_risk')}</div>"
+                f"<div class='sub'>{t('no_sym_text')}<br><span style='font-size:.78rem'>{t('no_sym_note')}</span>"
+                f"</div></div>",
                 unsafe_allow_html=True,
             )
-
-        with right:
-            st.markdown("<div class='sec'>Why this result</div>", unsafe_allow_html=True)
-            for feature, value in contribution.head(5).items():
-                direction = "up" if value > 0 else "down"
-                effect = "increased risk" if value > 0 else "reduced risk"
-                st.markdown(
-                    f"<div class='factor'><span class='name'>{feature.replace('_', ' ').title()}</span>"
-                    f"<span class='pill {direction}'>{effect} · {value:+.3f}</span></div>",
-                    unsafe_allow_html=True,
-                )
-            st.caption(
-                "SHAP values show how much each input moved this prediction away from the "
-                "dataset average. Note that 86% of the survey's patients had cancer, so the "
-                "baseline is already high — a negative value means 'less risky than average', "
-                "not 'safe'."
+            gauge_text = "<5%"
+        elif decision == "ood":
+            st.markdown(
+                f"<div class='result' style='background:linear-gradient(135deg,#3a2a05,#5c4408);"
+                f"border:1px solid #f4a261'>"
+                f"<div class='lbl' style='color:#f4a261'>{t('ood_title')}</div>"
+                f"<div class='sub'>{t('ood_text', count=count, raw=f'{probability * 100:.1f}')}</div></div>",
+                unsafe_allow_html=True,
             )
+            gauge_text = f"{probability * 100:.1f}%"
+        else:
+            flagged = decision == "high"
+            cls = "high" if flagged else "low"
+            colour = "#e63946" if flagged else "#00c9a7"
+            label = t("high_risk") if flagged else t("low_risk")
+            st.markdown(
+                f"<div class='result {cls}'><div class='lbl' style='color:{colour}'>{label}</div>"
+                f"<div class='sub'>{t('cancer_prob', pct=f'{probability * 100:.1f}')}"
+                f"<br>{t('threshold_line', thr=f'{threshold_default:.2f}')}</div></div>",
+                unsafe_allow_html=True,
+            )
+            gauge_text = f"{display * 100:.1f}%"
+
+        colour = result["colour"]
+        st.markdown(gauge_svg(display, colour, gauge_text), unsafe_allow_html=True)
+
+        st.markdown(push_chart(contribution), unsafe_allow_html=True)
 
         c1, c2, c3 = st.columns(3)
         for column, title, value in [
-            (c1, "P(No cancer)", f"{(1 - display) * 100:.1f}%"),
-            (c2, "P(Cancer)", f"{display * 100:.1f}%"),
-            (c3, "Symptoms reported", f"{int(row['SYMPTOM_COUNT'].iloc[0])} / 13"),
+            (c1, t("kpi_no_cancer"), f"{(1 - display) * 100:.1f}%"),
+            (c2, t("kpi_cancer"), f"{display * 100:.1f}%"),
+            (c3, t("kpi_symptoms"), f"{count} / 13"),
         ]:
             column.markdown(
                 f"<div class='kpi'><div class='lbl'>{title}</div>"
                 f"<div class='val'>{value}</div></div>",
                 unsafe_allow_html=True,
             )
-    else:
-        st.markdown(
-            "<div style='background:#161b25;border:1px dashed #2a3347;border-radius:14px;"
-            "padding:44px;text-align:center;color:#6a7d96'>"
-            "<div style='font-size:3rem'>🔬</div>"
-            "<div style='font-family:Bebas Neue;font-size:1.3rem;letter-spacing:.1em;"
-            "color:#dce6f0;margin-top:8px'>Ready for analysis</div>"
-            "<div style='font-size:.85rem;margin-top:8px'>Fill the survey on the left and "
-            "press <strong>Run prediction</strong></div></div>",
-            unsafe_allow_html=True,
+
+        pdf_bytes = build_case_pdf(result)
+        stamp = datetime.now()
+        share_label = decision_text(decision, probability, display)[0]
+        if decision == "floor":
+            share_label = "LOW RISK (<5%)"
+        wa_text = t(
+            "wa_msg", pct=f"{display * 100:.1f}", label=share_label,
+            count=count, date=stamp.strftime("%Y-%m-%d %H:%M"),
         )
+        b1, b2, b3 = st.columns(3)
+        with b1:
+            if st.button(t("save_case"), key="save_case"):
+                st.session_state.cases.append({
+                    "id": len(st.session_state.cases) + 1,
+                    "time": stamp.strftime("%Y-%m-%d %H:%M:%S"),
+                    "inputs": dict(inputs),
+                    "probability": probability,
+                    "display": display,
+                    "count": count,
+                    "decision": decision,
+                    "top": [(str(f), float(v)) for f, v in contribution.head(3).items()],
+                })
+                st.success(t("saved_msg"))
+        with b2:
+            st.download_button(
+                t("download_pdf"), data=pdf_bytes,
+                file_name=f"lung_risk_case_{stamp:%Y%m%d_%H%M%S}.pdf",
+                mime="application/pdf", key="download_pdf",
+            )
+        with b3:
+            st.link_button(t("share_wa"), f"https://wa.me/?text={quote(wa_text)}")
+
+    with right:
+        st.markdown(f"<div class='sec'>{t('why')}</div>", unsafe_allow_html=True)
+        for feature, value in contribution.head(5).items():
+            direction = "up" if value > 0 else "down"
+            effect = t("increased") if value > 0 else t("reduced")
+            st.markdown(
+                f"<div class='factor'><span class='name'>{feature_label(feature)}</span>"
+                f"<span class='pill {direction}'>{effect} · {float(value):+.3f}</span></div>",
+                unsafe_allow_html=True,
+            )
+        st.caption(t("shap_caption"))
 
 with tab_perf:
     sub_cv, sub_test, sub_ablation, sub_diag = st.tabs(
-        ["Cross-validation", "Hold-out test", "Balancing ablation", "Diagnostics"]
+        [t("sub_cv"), t("sub_test"), t("sub_ablation"), t("sub_diag")]
     )
     comparison = metrics["model_comparison_cv"]
     rf_cv = comparison["Random Forest"]
 
     with sub_cv:
+        kpi_titles = T["cv_kpis_ar" if is_ar else "cv_kpis"]
         for column, title, value in zip(
             st.columns(5),
-            ["CV Accuracy", "CV F1", "CV Recall", "CV ROC-AUC", "CV AUC std"],
+            kpi_titles,
             [
                 rf_cv["accuracy"]["mean"], rf_cv["f1"]["mean"], rf_cv["recall"]["mean"],
                 rf_cv["roc_auc"]["mean"], rf_cv["roc_auc"]["std"],
@@ -287,12 +737,27 @@ with tab_perf:
                 f"<div class='val'>{value * 100:.1f}%</div></div>",
                 unsafe_allow_html=True,
             )
-        st.caption(
-            "Mean of 10 stratified folds on the cleaned dataset. "
-            "The 42-patient hold-out set is reported in the next tab."
-        )
+        st.caption(t("cv_caption"))
 
-        st.markdown("<div class='sec'>Model comparison</div>", unsafe_allow_html=True)
+        if "repeated_cv_5x5" in metrics:
+            rep = metrics["repeated_cv_5x5"]
+            st.markdown(f"<div class='sec'>{t('rep_title')}</div>", unsafe_allow_html=True)
+            rep_rows = []
+            for key, label in [
+                ("accuracy", "Accuracy"), ("precision", "Precision"),
+                ("recall", "Recall"), ("f1", "F1"), ("roc_auc", "ROC-AUC"),
+            ]:
+                entry = rep[key]
+                rep_rows.append({
+                    t("col_metric"): label,
+                    t("col_mean"): f"{entry['mean'] * 100:.1f}%",
+                    t("col_std"): f"{entry['std'] * 100:.1f}%",
+                    t("col_ci"): f"[{entry['ci95'][0] * 100:.1f}%, {entry['ci95'][1] * 100:.1f}%]",
+                })
+            st.dataframe(pd.DataFrame(rep_rows).set_index(t("col_metric")), width="stretch")
+            st.caption(t("rep_caption"))
+
+        st.markdown(f"<div class='sec'>{t('model_comparison')}</div>", unsafe_allow_html=True)
         table = pd.DataFrame(
             {
                 name: {
@@ -305,11 +770,7 @@ with tab_perf:
             }
         ).T
         st.dataframe(table, width="stretch")
-        st.caption(
-            f"A model that always predicts 'cancer' scores "
-            f"{metrics['baseline_dummy_accuracy'] * 100:.1f}% accuracy — "
-            "which is why accuracy alone is misleading on this dataset."
-        )
+        st.caption(t("comparison_caption", pct=f"{metrics['baseline_dummy_accuracy'] * 100:.1f}"))
 
     with sub_test:
         test = metrics["test_at_best_f1"]
@@ -323,17 +784,31 @@ with tab_perf:
                 f"<div class='val'>{test[key] * 100:.1f}%</div></div>",
                 unsafe_allow_html=True,
             )
-        st.caption(
-            f"Threshold {test['threshold']:.2f} was chosen on the validation split. "
-            f"Confusion matrix: {test['tp']} TP, {test['fp']} FP, {test['fn']} FN, {test['tn']} TN."
-        )
+        st.caption(t(
+            "threshold_caption2", thr=test["threshold"], tp=test["tp"], fp=test["fp"],
+            fn=test["fn"], tn=test["tn"], cal=metrics.get("calibration_selected", "raw"),
+        ))
+        boot = metrics.get("test_bootstrap_ci")
+        if boot:
+            ci_rows = []
+            for key, label in [
+                ("accuracy", "Accuracy"), ("precision", "Precision"),
+                ("recall", "Recall"), ("specificity", "Specificity"),
+                ("f1", "F1"), ("roc_auc", "ROC-AUC"),
+            ]:
+                entry = boot[key]
+                ci_rows.append({
+                    t("col_metric"): label,
+                    "95% CI (bootstrap)": f"[{entry['low'] * 100:.1f}%, {entry['high'] * 100:.1f}%]",
+                })
+            st.dataframe(pd.DataFrame(ci_rows).set_index(t("col_metric")), width="stretch")
+            st.caption(t("boot_caption"))
         if (ASSETS / "cm.png").exists():
-            st.markdown("<div class='sec'>Confusion matrix</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='sec'>{t('cm_title')}</div>", unsafe_allow_html=True)
             st.image(str(ASSETS / "cm.png"), width="stretch")
 
     with sub_ablation:
-        st.markdown("<div class='sec'>Resampling inside each CV fold</div>",
-                    unsafe_allow_html=True)
+        st.markdown(f"<div class='sec'>{t('ablation_title')}</div>", unsafe_allow_html=True)
         ablation = pd.DataFrame(
             {
                 name: {
@@ -345,26 +820,34 @@ with tab_perf:
             }
         ).T
         st.dataframe(ablation, width="stretch")
-        st.caption(
-            f"Selected strategy: **{metrics['balancing_strategy_selected']}**. "
-            "Resampling did not beat plain training, so the imbalance is handled "
-            "through threshold selection instead."
-        )
+        st.caption(t("selected_strategy", s=metrics["balancing_strategy_selected"]))
         st.markdown(
             "<div style='background:#1e2535;border:1px solid #2a3347;border-radius:10px;"
             "padding:14px 18px;font-size:.88rem'>"
-            f"The decision threshold is fixed at <strong>{threshold_default:.2f}</strong>, tuned "
-            "on the validation split for the best F1. Lowering it in a clinical setting would "
-            "increase recall at the cost of more false alarms; it was never tuned on the test set."
-            "</div>",
+            f"{t('threshold_note', thr=threshold_default)}</div>",
             unsafe_allow_html=True,
         )
+        cost = metrics.get("cost_analysis")
+        if cost:
+            st.markdown(f"<div class='sec'>{t('cost_title')}</div>", unsafe_allow_html=True)
+            cost_rows = []
+            for ratio, entry in cost.items():
+                cost_rows.append({
+                    t("cost_col_ratio"): ratio,
+                    t("cost_col_best"): f"{entry['optimal_threshold']:.2f}",
+                    t("cost_col_opt"): f"{entry['cost_at_optimal']} (FN {entry['fn_at_optimal']}, FP {entry['fp_at_optimal']})",
+                    t("cost_col_sel", thr=threshold_default): f"{entry['cost_at_selected']} (FN {entry['fn_at_selected']}, FP {entry['fp_at_selected']})",
+                })
+            st.dataframe(pd.DataFrame(cost_rows).set_index(t("cost_col_ratio")), width="stretch")
+            st.caption(t("cost_caption"))
+            if (ASSETS / "cost_curve.png").exists():
+                st.image(str(ASSETS / "cost_curve.png"), width="stretch")
 
     with sub_diag:
         diag_left, diag_right = st.columns(2, gap="large")
         for column, name, title in [
-            (diag_left, "roc_pr.png", "ROC and precision-recall curves"),
-            (diag_right, "calibration.png", "Calibration on the validation split"),
+            (diag_left, "roc_pr.png", t("roc_title")),
+            (diag_right, "calibration.png", t("calib_title")),
         ]:
             if (ASSETS / name).exists():
                 column.markdown(f"**{title}**")
@@ -372,21 +855,23 @@ with tab_perf:
 
         shap_left, shap_right = st.columns(2, gap="large")
         for column, name, title in [
-            (shap_left, "shap_beeswarm.png", "SHAP — per-patient impact"),
-            (shap_right, "shap_bar.png", "SHAP — global importance"),
+            (shap_left, "shap_beeswarm.png", t("shap_beeswarm_title")),
+            (shap_right, "shap_bar.png", t("shap_bar_title")),
         ]:
             if (ASSETS / name).exists():
                 column.markdown(f"**{title}**")
                 column.image(str(ASSETS / name), width="stretch")
 
+        st.caption(t("diag_caption", cal=metrics.get("calibration_selected", "raw")))
+
 with tab_data:
     dataset = metrics["dataset"]
     cols = st.columns(4)
     for column, title, value in [
-        (cols[0], "Raw records", dataset["raw_rows"]),
-        (cols[1], "After de-duplication", dataset["clean_rows"]),
-        (cols[2], "Cancer cases", dataset["class_balance"].get("1", 0)),
-        (cols[3], "No-cancer cases", dataset["class_balance"].get("0", 0)),
+        (cols[0], t("raw_records"), dataset["raw_rows"]),
+        (cols[1], t("after_dedup"), dataset["clean_rows"]),
+        (cols[2], t("cancer_cases"), dataset["class_balance"].get("1", 0)),
+        (cols[3], t("no_cancer_cases"), dataset["class_balance"].get("0", 0)),
     ]:
         column.markdown(
             f"<div class='kpi'><div class='lbl'>{title}</div>"
@@ -395,28 +880,235 @@ with tab_data:
         )
 
     st.markdown(
-        """
-<div style="background:#1e2535;border:1px solid #2a3347;border-radius:10px;
-            padding:14px 18px;margin:16px 0;font-size:.9rem">
-<strong>Key finding:</strong> the target is almost a function of how many symptoms a patient
-reports. That is a property of this public survey, not of the model — and it is why a single
-symptom count predicts nearly as well as the full feature set.
-</div>
-""",
+        "<div style=\"background:#1e2535;border:1px solid #2a3347;border-radius:10px;"
+        "padding:14px 18px;margin:16px 0;font-size:.9rem\">"
+        f"{t('key_finding')}</div>",
         unsafe_allow_html=True,
     )
 
     eda_left, eda_right = st.columns(2, gap="large")
     for column, name, title in [
-        (eda_left, "eda_class.png", "Class distribution"),
-        (eda_right, "eda_symptom_count.png", "Symptoms reported vs. diagnosis"),
+        (eda_left, "eda_class.png", t("eda_class_title")),
+        (eda_right, "eda_symptom_count.png", t("eda_symptom_title")),
     ]:
         if (ASSETS / name).exists():
             column.image(str(ASSETS / name), caption=title, width="stretch")
 
-    st.markdown("**Encoded dataset**")
+    st.markdown(f"**{t('encoded_dataset')}**")
     st.dataframe(
         pd.read_csv(ROOT / "survey_lung_cancer.csv").drop_duplicates(),
         width="stretch",
         height=320,
     )
+
+
+def case_summary_html(case: dict) -> str:
+    title, pct = decision_text(case["decision"], case["probability"], case["display"])
+    colours = {"high": "#e63946", "low": "#00c9a7", "floor": "#00c9a7", "ood": "#f4a261"}
+    colour = colours[case["decision"]]
+    inp = case["inputs"]
+    gender_txt = t("male") if inp["GENDER"] == 1 else t("female")
+    factors = "".join(
+        f"<span class='pill {'up' if v > 0 else 'down'}' style='margin:2px;display:inline-block'>"
+        f"{feature_label(f)} {v:+.2f}</span>"
+        for f, v in case["top"]
+    )
+    return (
+        f"<div style='background:#161b25;border:1px solid {colour};border-radius:14px;padding:14px 16px'>"
+        f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.25rem;color:{colour}'>{title}</div>"
+        f"<div style='font-size:.85rem;margin:6px 0'>{pct} · {case['count']}/13 · {inp['AGE']} · {gender_txt}"
+        f" · {t('smoking')}: {t('yes') if inp.get('SMOKING') else t('no')}</div>"
+        f"<div style='margin-top:8px'>{factors}</div></div>"
+    )
+
+
+def demo_inputs() -> list[dict]:
+    def blank(**overrides):
+        base = {"GENDER": 0, "AGE": 30}
+        for s in SYMPTOMS:
+            base[s] = 0
+        base.update(overrides)
+        return base
+
+    return [
+        blank(GENDER=0, AGE=29),
+        blank(GENDER=1, AGE=41, SMOKING=1, ANXIETY=1),
+        blank(GENDER=0, AGE=58, SMOKING=1, COUGHING=1, FATIGUE=1, SHORTNESS_OF_BREATH=1,
+              CHEST_PAIN=1, WHEEZING=1),
+        blank(GENDER=1, AGE=67, SMOKING=1, YELLOW_FINGERS=1, CHRONIC_DISEASE=1, FATIGUE=1,
+              WHEEZING=1, COUGHING=1, SHORTNESS_OF_BREATH=1, SWALLOWING_DIFFICULTY=1, CHEST_PAIN=1),
+    ]
+
+
+with tab_log:
+    st.markdown(f"<div class='sec'>{t('log_title')}</div>", unsafe_allow_html=True)
+    st.caption(t("log_caption"))
+    ctl1, ctl2 = st.columns(2)
+    if ctl1.button(t("load_demo"), key="load_demo"):
+        for item in demo_inputs():
+            demo = compute_case(item)
+            st.session_state.cases.append({
+                "id": len(st.session_state.cases) + 1,
+                "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " (demo)",
+                "inputs": item,
+                "probability": demo["probability"],
+                "display": demo["display"],
+                "count": demo["count"],
+                "decision": demo["decision"],
+                "top": [(str(f), float(v)) for f, v in demo["contribution"].head(3).items()],
+            })
+        st.rerun()
+    if ctl2.button(t("clear_log"), key="clear_log"):
+        st.session_state.cases = []
+        st.rerun()
+
+    cases = st.session_state.cases
+    if not cases:
+        st.info(t("empty_log"))
+    else:
+        rows = []
+        for case in cases:
+            rows.append({
+                t("cases_col"): f"#{case['id']}",
+                t("time_col"): case["time"],
+                t("col_age"): case["inputs"]["AGE"],
+                t("col_gender"): t("male") if case["inputs"]["GENDER"] == 1 else t("female"),
+                t("col_count"): case["count"],
+                t("col_prob"): f"{case['display'] * 100:.1f}%",
+                "Decision": decision_text(case["decision"], case["probability"], case["display"])[0],
+            })
+        st.dataframe(pd.DataFrame(rows).set_index(t("cases_col")), width="stretch")
+
+        remove_options = {f"#{c['id']} · {c['time']}": idx for idx, c in enumerate(cases)}
+        chosen = st.selectbox(t("remove_case"), list(remove_options), key="remove_choice")
+        if st.button(t("remove_case"), key="do_remove"):
+            del st.session_state.cases[remove_options[chosen]]
+            st.rerun()
+
+        labels = {
+            f"#{c['id']} · {c['time']} · {decision_text(c['decision'], c['probability'], c['display'])[1]}": i
+            for i, c in enumerate(cases)
+        }
+        st.markdown(f"<div class='sec'>{t('compare_title')}</div>", unsafe_allow_html=True)
+        if len(cases) < 2:
+            st.info(t("need_two"))
+        else:
+            sel_a, sel_b = st.columns(2)
+            keys = list(labels)
+            idx_a = sel_a.selectbox(t("choose_a"), keys, index=0, key="cmp_a")
+            idx_b = sel_b.selectbox(t("choose_b"), keys, index=len(keys) - 1, key="cmp_b")
+            col_a, col_b = st.columns(2, gap="large")
+            col_a.markdown(case_summary_html(cases[labels[idx_a]]), unsafe_allow_html=True)
+            col_b.markdown(case_summary_html(cases[labels[idx_b]]), unsafe_allow_html=True)
+
+        st.markdown(f"<div class='sec'>{t('agg_title')}</div>", unsafe_allow_html=True)
+        total = len(cases)
+        high = sum(1 for c in cases if c["decision"] == "high")
+        low = sum(1 for c in cases if c["decision"] in ("low", "floor"))
+        ood = sum(1 for c in cases if c["decision"] == "ood")
+        mean_risk = np.mean([c["display"] for c in cases]) * 100
+        for column, title, value in zip(
+            st.columns(5),
+            [t("agg_total"), t("agg_mean"), t("agg_high"), t("agg_low"), t("agg_ood")],
+            [total, f"{mean_risk:.1f}%", high, low, ood],
+        ):
+            column.markdown(
+                f"<div class='kpi'><div class='lbl'>{title}</div>"
+                f"<div class='val'>{value}</div></div>",
+                unsafe_allow_html=True,
+            )
+
+        chart_left, chart_right = st.columns([3, 2], gap="large")
+        with chart_left:
+            fig = Figure(figsize=(6, 2.9))
+            fig.patch.set_alpha(0)
+            ax = fig.subplots()
+            ax.set_facecolor("none")
+            colours = [{"high": "#e63946", "ood": "#f4a261"}.get(c["decision"], "#00c9a7") for c in cases]
+            ids = [f"#{c['id']}" for c in cases]
+            ax.bar(ids, [c["display"] * 100 for c in cases], color=colours, width=0.65)
+            ax.axhline(threshold_default * 100, ls="--", color="#6a7d96", lw=1)
+            ax.set_ylim(0, 105)
+            ax.set_ylabel("%", color="#6a7d96")
+            ax.set_title(t("agg_chart"), color="#dce6f0", fontsize=10, fontweight="bold")
+            ax.tick_params(colors="#6a7d96", labelsize=8)
+            for spine in ax.spines.values():
+                spine.set_color("#2a3347")
+            ax.grid(axis="y", color="#2a3347", alpha=0.4)
+            fig.tight_layout()
+            st.pyplot(fig)
+        with chart_right:
+            counts = {s: 0 for s in SYMPTOMS}
+            for case in cases:
+                for s in SYMPTOMS:
+                    counts[s] += int(case["inputs"].get(s, 0))
+            top_symptoms = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:6]
+            top_symptoms = [(s, n) for s, n in top_symptoms if n > 0]
+            if top_symptoms:
+                st.markdown(f"**{t('common_symptoms')}**")
+                st.dataframe(
+                    pd.DataFrame(
+                        [{t("col_factors"): feature_label(s), t("agg_total"): n} for s, n in top_symptoms]
+                    ).set_index(t("col_factors")),
+                    width="stretch",
+                )
+
+with tab_fail:
+    errors = metrics.get("error_analysis", {})
+    st.markdown(f"<div class='sec'>{t('fail_title')}</div>", unsafe_allow_html=True)
+    st.caption(t("fail_intro"))
+    if errors:
+        for column, title, value in zip(
+            st.columns(4),
+            [t("fail_kpi_errors"), t("fail_kpi_fn"), t("fail_kpi_fp"), t("fail_kpi_val")],
+            [
+                f"{errors['test_errors']} / {errors['test_total']}",
+                errors["false_negatives"], errors["false_positives"],
+                f"{errors['validation_errors']} / {errors['validation_total']}",
+            ],
+        ):
+            column.markdown(
+                f"<div class='kpi'><div class='lbl'>{title}</div>"
+                f"<div class='val'>{value}</div></div>",
+                unsafe_allow_html=True,
+            )
+        st.caption(t("threshold_used", thr=errors["threshold"]))
+
+        st.markdown(f"<div class='sec'>{t('fail_table_title')}</div>", unsafe_allow_html=True)
+        test_cases = errors.get("test_cases", [])
+        if test_cases:
+            table_rows = []
+            for case in test_cases:
+                factors = ", ".join(feature_label(s) for s in case["symptoms"]) or "—"
+                table_rows.append({
+                    t("col_type"): case["error_type"],
+                    t("col_age"): case["age"],
+                    t("col_gender"): t("male") if case["gender"] == "Male" else t("female"),
+                    t("col_count"): case["symptom_count"],
+                    t("col_factors"): factors,
+                    t("col_true"): case["true_label"],
+                    t("col_prob"): f"{case['probability'] * 100:.1f}%",
+                    t("col_pred"): case["predicted"],
+                })
+            st.dataframe(pd.DataFrame(table_rows), width="stretch", hide_index=True)
+        else:
+            st.success(t("fail_none"))
+        if errors.get("false_negatives", 0) == 0:
+            st.caption(t("fail_fn_none"))
+        st.markdown(
+            "<div style='background:#1e2535;border:1px solid #2a3347;border-radius:10px;"
+            "padding:14px 18px;font-size:.9rem;margin:12px 0'>"
+            f"{t('fail_insight')}</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.info(t("fail_none"))
+
+    st.markdown(f"<div class='sec'>{t('blind_title')}</div>", unsafe_allow_html=True)
+    for key in ("blind_1", "blind_2", "blind_3"):
+        st.markdown(
+            "<div style='background:#161b25;border:1px solid #2a3347;border-left:4px solid #f4a261;"
+            "border-radius:10px;padding:12px 16px;margin-bottom:8px;font-size:.88rem'>"
+            f"{t(key)}</div>",
+            unsafe_allow_html=True,
+        )
