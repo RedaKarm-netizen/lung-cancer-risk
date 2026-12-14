@@ -1,0 +1,382 @@
+{
+  "dataset": {
+    "raw_rows": 309,
+    "clean_rows": 276,
+    "features": [
+      "GENDER",
+      "AGE",
+      "SMOKING",
+      "YELLOW_FINGERS",
+      "ANXIETY",
+      "PEER_PRESSURE",
+      "CHRONIC_DISEASE",
+      "FATIGUE",
+      "ALLERGY",
+      "WHEEZING",
+      "ALCOHOL_CONSUMING",
+      "COUGHING",
+      "SHORTNESS_OF_BREATH",
+      "SWALLOWING_DIFFICULTY",
+      "CHEST_PAIN",
+      "SYMPTOM_COUNT"
+    ],
+    "class_balance": {
+      "1": 238,
+      "0": 38
+    },
+    "splits": {
+      "train": [
+        193,
+        166
+      ],
+      "validation": [
+        41,
+        36
+      ],
+      "test": [
+        42,
+        36
+      ]
+    }
+  },
+  "baseline_dummy_accuracy": 0.8571,
+  "model_comparison_cv": {
+    "Logistic Regression": {
+      "accuracy": {
+        "mean": 0.8688,
+        "std": 0.0727
+      },
+      "precision": {
+        "mean": 0.9602,
+        "std": 0.0457
+      },
+      "recall": {
+        "mean": 0.8861,
+        "std": 0.0694
+      },
+      "f1": {
+        "mean": 0.92,
+        "std": 0.0464
+      },
+      "roc_auc": {
+        "mean": 0.9382,
+        "std": 0.0605
+      },
+      "balanced_accuracy": {
+        "mean": 0.8305,
+        "std": 0.1371
+      }
+    },
+    "K-Nearest Neighbours": {
+      "accuracy": {
+        "mean": 0.9017,
+        "std": 0.0551
+      },
+      "precision": {
+        "mean": 0.9387,
+        "std": 0.0421
+      },
+      "recall": {
+        "mean": 0.9491,
+        "std": 0.0378
+      },
+      "f1": {
+        "mean": 0.9433,
+        "std": 0.0322
+      },
+      "roc_auc": {
+        "mean": 0.9153,
+        "std": 0.0814
+      },
+      "balanced_accuracy": {
+        "mean": 0.7829,
+        "std": 0.1324
+      }
+    },
+    "Random Forest": {
+      "accuracy": {
+        "mean": 0.9127,
+        "std": 0.0443
+      },
+      "precision": {
+        "mean": 0.9665,
+        "std": 0.0358
+      },
+      "recall": {
+        "mean": 0.9324,
+        "std": 0.0441
+      },
+      "f1": {
+        "mean": 0.9482,
+        "std": 0.0276
+      },
+      "roc_auc": {
+        "mean": 0.9542,
+        "std": 0.0487
+      },
+      "balanced_accuracy": {
+        "mean": 0.8662,
+        "std": 0.1071
+      }
+    },
+    "Gradient Boosting": {
+      "accuracy": {
+        "mean": 0.902,
+        "std": 0.0466
+      },
+      "precision": {
+        "mean": 0.9359,
+        "std": 0.0417
+      },
+      "recall": {
+        "mean": 0.9536,
+        "std": 0.035
+      },
+      "f1": {
+        "mean": 0.9438,
+        "std": 0.0264
+      },
+      "roc_auc": {
+        "mean": 0.9525,
+        "std": 0.0339
+      },
+      "balanced_accuracy": {
+        "mean": 0.7685,
+        "std": 0.1338
+      }
+    },
+    "Dummy (most frequent)": {
+      "accuracy": {
+        "mean": 0.8624,
+        "std": 0.0134
+      },
+      "precision": {
+        "mean": 0.8624,
+        "std": 0.0134
+      },
+      "recall": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "f1": {
+        "mean": 0.9261,
+        "std": 0.0076
+      },
+      "roc_auc": {
+        "mean": 0.5,
+        "std": 0.0
+      },
+      "balanced_accuracy": {
+        "mean": 0.5,
+        "std": 0.0
+      }
+    }
+  },
+  "count_only_cv": {
+    "accuracy": {
+      "mean": 0.8512,
+      "std": 0.0675
+    },
+    "precision": {
+      "mean": 0.97,
+      "std": 0.033
+    },
+    "recall": {
+      "mean": 0.8574,
+      "std": 0.0951
+    },
+    "f1": {
+      "mean": 0.906,
+      "std": 0.0482
+    },
+    "roc_auc": {
+      "mean": 0.9581,
+      "std": 0.0383
+    },
+    "balanced_accuracy": {
+      "mean": 0.8412,
+      "std": 0.0757
+    }
+  },
+  "best_params": {
+    "max_depth": 3,
+    "max_features": 0.7,
+    "min_samples_leaf": 1,
+    "n_estimators": 200
+  },
+  "balancing_ablation_cv": {
+    "none": {
+      "accuracy": {
+        "mean": 0.9345,
+        "std": 0.0431
+      },
+      "precision": {
+        "mean": 0.9518,
+        "std": 0.0392
+      },
+      "recall": {
+        "mean": 0.9746,
+        "std": 0.0207
+      },
+      "f1": {
+        "mean": 0.9627,
+        "std": 0.0243
+      },
+      "roc_auc": {
+        "mean": 0.9616,
+        "std": 0.0368
+      },
+      "balanced_accuracy": {
+        "mean": 0.8332,
+        "std": 0.1249
+      }
+    },
+    "class_weight=balanced": {
+      "accuracy": {
+        "mean": 0.8657,
+        "std": 0.0291
+      },
+      "precision": {
+        "mean": 0.9651,
+        "std": 0.0372
+      },
+      "recall": {
+        "mean": 0.8781,
+        "std": 0.0352
+      },
+      "f1": {
+        "mean": 0.9185,
+        "std": 0.0183
+      },
+      "roc_auc": {
+        "mean": 0.9594,
+        "std": 0.0391
+      },
+      "balanced_accuracy": {
+        "mean": 0.839,
+        "std": 0.1004
+      }
+    },
+    "SMOTE": {
+      "accuracy": {
+        "mean": 0.9126,
+        "std": 0.0414
+      },
+      "precision": {
+        "mean": 0.9702,
+        "std": 0.0329
+      },
+      "recall": {
+        "mean": 0.9283,
+        "std": 0.0384
+      },
+      "f1": {
+        "mean": 0.948,
+        "std": 0.0249
+      },
+      "roc_auc": {
+        "mean": 0.9565,
+        "std": 0.0406
+      },
+      "balanced_accuracy": {
+        "mean": 0.8766,
+        "std": 0.0975
+      }
+    }
+  },
+  "balancing_strategy_selected": "none",
+  "brier_validation": {
+    "isotonic": 0.0323,
+    "sigmoid": 0.0328,
+    "raw": 0.0333
+  },
+  "thresholds_from_validation": {
+    "best_f1": 0.433,
+    "best_f1_value": 0.9859,
+    "recall_95": 0.433,
+    "recall_at_recall_95": 0.9722,
+    "precision_at_recall_95": 1.0
+  },
+  "test_at_0.5": {
+    "threshold": 0.5,
+    "accuracy": 0.9524,
+    "balanced_accuracy": 0.8333,
+    "precision": 0.9474,
+    "recall": 1.0,
+    "specificity": 0.6667,
+    "f1": 0.973,
+    "roc_auc": 0.9954,
+    "pr_auc": 0.9992,
+    "brier": 0.0361,
+    "tn": 4,
+    "fp": 2,
+    "fn": 0,
+    "tp": 36
+  },
+  "test_at_best_f1": {
+    "threshold": 0.433,
+    "accuracy": 0.9524,
+    "balanced_accuracy": 0.8333,
+    "precision": 0.9474,
+    "recall": 1.0,
+    "specificity": 0.6667,
+    "f1": 0.973,
+    "roc_auc": 0.9954,
+    "pr_auc": 0.9992,
+    "brier": 0.0361,
+    "tn": 4,
+    "fp": 2,
+    "fn": 0,
+    "tp": 36
+  },
+  "test_at_recall_95": {
+    "threshold": 0.433,
+    "accuracy": 0.9524,
+    "balanced_accuracy": 0.8333,
+    "precision": 0.9474,
+    "recall": 1.0,
+    "specificity": 0.6667,
+    "f1": 0.973,
+    "roc_auc": 0.9954,
+    "pr_auc": 0.9992,
+    "brier": 0.0361,
+    "tn": 4,
+    "fp": 2,
+    "fn": 0,
+    "tp": 36
+  },
+  "dummy_test": {
+    "threshold": 0.5,
+    "accuracy": 0.8571,
+    "balanced_accuracy": 0.5,
+    "precision": 0.8571,
+    "recall": 1.0,
+    "specificity": 0.0,
+    "f1": 0.9231,
+    "roc_auc": 0.5,
+    "pr_auc": 0.8571,
+    "brier": 0.1429,
+    "tn": 0,
+    "fp": 6,
+    "fn": 0,
+    "tp": 36
+  },
+  "shap_importance": {
+    "SYMPTOM_COUNT": 0.1473,
+    "CHRONIC_DISEASE": 0.0151,
+    "ALLERGY": 0.0107,
+    "ALCOHOL_CONSUMING": 0.0102,
+    "AGE": 0.0062,
+    "PEER_PRESSURE": 0.0061,
+    "YELLOW_FINGERS": 0.0054,
+    "FATIGUE": 0.0052,
+    "COUGHING": 0.0038,
+    "SWALLOWING_DIFFICULTY": 0.0031,
+    "CHEST_PAIN": 0.0022,
+    "WHEEZING": 0.0021,
+    "GENDER": 0.002,
+    "SMOKING": 0.0017,
+    "ANXIETY": 0.0012,
+    "SHORTNESS_OF_BREATH": 0.0009
+  }
+}
