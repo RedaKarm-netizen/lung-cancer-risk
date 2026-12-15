@@ -105,15 +105,17 @@ T = {
     "risk_level": ("Risk level", "مستوى الخطر"),
     "gauge_label": ("RISK SCORE", "درجة الخطر"),
     "why": ("Why this result", "ليه النتيجة كده"),
-    "increased": ("increased risk", "زاد الخطر"),
-    "reduced": ("reduced risk", "قلل الخطر"),
+    "increased": ("positive", "موجب"),
+    "reduced": ("negative", "سالب"),
     "push_title": ("Factor push direction (SHAP)", "اتجاه تأثير العوامل (SHAP)"),
     "shap_caption": (
-        "SHAP values show how much each input moved this prediction away from the dataset average. "
-        "86% of the survey's patients had cancer, so the baseline is already high — a negative value "
-        "means 'less risky than average', not 'safe'.",
-        "قيم SHAP بتوضح كل عامل حرّك التوقع قد إيه بعيد عن متوسط الداتا. 86% من مرضى الاستبيان "
-        "كان عندهم سرطان، فالمتوسط عالي أصلاً — القيمة السالبة معناها «أقل خطراً من المتوسط» مش «آمن».",
+        "SHAP values show how much each input moved this prediction away from the dataset average: "
+        "positive pushes toward cancer, negative pushes away from it. 86% of the survey's patients "
+        "had cancer, so the baseline is already high — a negative value means 'less risky than "
+        "average', not 'safe'.",
+        "قيم SHAP بتوضح كل عامل حرّك التوقع قد إيه بعيد عن متوسط الداتا: موجب يدفع ناحية السرطان، "
+        "وسالب يدفع بعيد عنه. 86% من مرضى الاستبيان كان عندهم سرطان، فالمتوسط عالي أصلاً — "
+        "القيمة السالبة معناها «أقل خطراً من المتوسط» مش «آمن».",
     ),
     "kpi_no_cancer": ("P(No cancer)", "احتمالية عدم الإصابة"),
     "kpi_cancer": ("P(Cancer)", "احتمالية الإصابة"),
@@ -539,7 +541,7 @@ def build_case_pdf(result: dict) -> bytes:
 
     line("3. Top factors behind this result (SHAP)", 12.5, "bold", "#161b25", 0.026)
     for feature, value in result["contribution"].head(3).items():
-        direction = "increased risk" if value > 0 else "reduced risk"
+        direction = "positive" if value > 0 else "negative"
         line(f"  - {feature_label(feature)}: {direction} ({float(value):+.3f})", 10.5, gap=0.024)
     line("SHAP values show how much each input moved this prediction away from the dataset average.", 9.5, color="#555555", gap=0.04)
 

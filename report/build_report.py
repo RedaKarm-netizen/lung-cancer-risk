@@ -706,7 +706,7 @@ def build_qa():
          "deduplication is essential. This is stated openly in notebook §3 and §7 and in the app."),
         ("How do you explain individual predictions?",
          "SHAP (TreeExplainer on the raw RF). The app shows the top-5 factors with direction "
-         "(increased/reduced risk), values, and a diverging push bar chart. SYMPTOM_COUNT dominates "
+         "(positive/negative), values, and a diverging push bar chart. SYMPTOM_COUNT dominates "
          "(mean |SHAP| 0.147), followed by CHRONIC_DISEASE, ALLERGY, ALCOHOL_CONSUMING and AGE."),
         ("Why use the raw RF for SHAP instead of the calibrated model?",
          "TreeExplainer needs the tree ensemble; CalibratedClassifierCV wraps it. The calibrated "
