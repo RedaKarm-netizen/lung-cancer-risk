@@ -48,7 +48,7 @@ T = {
     "unnamed": ("Unnamed patient", "بدون اسم"),
     "submit": ("✅ Submit", "✅ إرسال"),
     "submitted_title": ("Report ready — {name} · {age} years", "التقرير جاهز — {name} · {age} سنة"),
-    "submit_hint": ("Enter the patient's name and age, then press Submit to prepare the PDF report.", "اكتب اسم المريض وسنه وبعدين اضغط إرسال لتجهيز تقرير الـ PDF."),
+    "submit_hint": ("Enter the patient's name, age and answers in the sidebar, then press Submit.", "اكتب اسم المريض وسنه وإجاباته في السايدبار وبعدين اضغط إرسال."),
     "wa_pdf": ("🟢 Send PDF on WhatsApp", "🟢 إرسال الـ PDF على واتساب"),
     "wa_pdf_hint": (
         "On mobile, the PDF is attached directly through the share sheet. On PC, the PDF is "
@@ -83,8 +83,8 @@ T = {
     "symptom_count": ("Symptom count", "عدد الأعراض"),
     "yes": ("Yes", "نعم"),
     "no": ("No", "لا"),
-    "live_note": ("Fill in the patient's answers, then press Submit to view the result.", "املأ إجابات المريض وبعدين اضغط إرسال لعرض النتيجة."),
-    "placeholder": ("🔒 The result is hidden until Submit is pressed.", "🔒 النتيجة مخفية لحد ما تضغط إرسال."),
+    "live_note": ("Fill in the answers, then press Submit below.", "املأ الإجابات وبعدين اضغط إرسال تحت."),
+    "placeholder": ("🔒 The result is hidden until Submit is pressed in the sidebar.", "🔒 النتيجة مخفية لحد ما تضغط إرسال في السايدبار."),
     "saved_note": ("Saved on this device: submissions/saved_cases.json + PDF copy.", "اتحفظت على الجهاز: submissions/saved_cases.json + نسخة PDF."),
     "save_failed": ("Could not write the submission folder — result still shown.", "تعذر الحفظ في فولدر submissions — النتيجة معروضة برضه."),
     "tab_predict": ("🔮 Prediction", "🔮 التوقع"),
@@ -333,14 +333,14 @@ rtl_css = """
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@300;400;600;700&family=Cairo:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;600;700;800;900&family=Cairo:wght@400;600;700;800&display=swap');
 :root{--bg:#0e1117;--surface:#161b25;--surface2:#1e2535;--border:#2a3347;
       --accent:#e63946;--accent2:#00c9a7;--text:#dce6f0;--muted:#6a7d96;}
 html{font-size:17px!important;}
 html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!important;color:var(--text);}
 .stApp{background:var(--bg)!important;}
 .stMainBlockContainer,.main .block-container,[data-testid="stMainBlockContainer"]{
-    padding:1.1rem 2rem 2rem!important;max-width:100%!important;}
+    padding:4.2rem 2rem 2rem!important;max-width:100%!important;}
 [data-testid="stSidebar"]{background:var(--surface)!important;border-right:1px solid var(--border);}
 [data-testid="stSidebar"] *{color:var(--text)!important;}
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.55rem;}
@@ -362,14 +362,14 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
      padding:20px 22px;text-align:center;}
 .kpi .lbl{font-size:.77rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
           color:var(--muted);margin-bottom:6px;}
-.kpi .val{font-family:'Bebas Neue',sans-serif;font-size:2.6rem;color:var(--accent2);line-height:1;}
+.kpi .val{font-family:'Nunito','Cairo',sans-serif;font-weight:800;font-size:2.5rem;color:var(--accent2);line-height:1.1;}
 .kpi .val.danger{color:var(--accent);}
 .result{border-radius:16px;padding:22px 26px;text-align:center;max-width:100%;margin:0 auto;}
 .result.high{background:linear-gradient(135deg,#3a0a0e,#5c1016);border:1px solid var(--accent);}
 .result.low{background:linear-gradient(135deg,#022e28,#034a3e);border:1px solid var(--accent2);}
-.result .lbl{font-family:'Bebas Neue',sans-serif;font-size:2.3rem;letter-spacing:.1em;line-height:1.05;}
+.result .lbl{font-family:'Nunito','Cairo',sans-serif;font-weight:800;font-size:2rem;letter-spacing:.04em;line-height:1.25;}
 .result .sub{font-size:1rem;opacity:.85;margin-top:6px;}
-.sec{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.08em;
+.sec{font-family:'Nunito','Cairo',sans-serif;font-weight:800;font-size:1.4rem;letter-spacing:.02em;
      border-bottom:2px solid var(--border);padding-bottom:6px;margin:6px 0 14px;}
 .factor{display:flex;justify-content:space-between;align-items:center;
         background:var(--surface);border:1px solid var(--border);border-radius:10px;
@@ -388,13 +388,13 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
 .pushval{width:70px;text-align:right;color:#6a7d96;font-variant-numeric:tabular-nums;}
 .stButton > button,.stDownloadButton > button,.stLinkButton > a{background:linear-gradient(135deg,var(--accent),#b5121f)!important;
     color:white!important;border:none!important;border-radius:10px!important;
-    font-family:'Bebas Neue','Cairo',sans-serif!important;font-size:1.15rem!important;
-    letter-spacing:.08em!important;box-shadow:0 4px 18px rgba(230,57,70,.3)!important;}
+    font-family:'Nunito','Cairo',sans-serif!important;font-weight:800!important;font-size:1.05rem!important;
+    letter-spacing:.03em!important;box-shadow:0 4px 18px rgba(230,57,70,.3)!important;}
 .stLinkButton > a{background:linear-gradient(135deg,#128c4a,#0b6b37)!important;}
 .stButton > button:hover,.stDownloadButton > button:hover{opacity:.88;}
 @media (max-width:640px){
   html{font-size:16px!important;}
-  .stMainBlockContainer,.main .block-container,[data-testid="stMainBlockContainer"]{padding:1rem .7rem!important;}
+  .stMainBlockContainer,.main .block-container,[data-testid="stMainBlockContainer"]{padding:3.8rem .7rem 1rem!important;}
   .kpi{padding:12px 10px;}
   .kpi .val{font-size:1.8rem;}
   .result .lbl{font-size:1.6rem;}
@@ -470,8 +470,8 @@ def gauge_svg(value: float, colour: str, text: str) -> str:
   <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="{colour}" stroke-width="16"
         stroke-linecap="round" stroke-dasharray="{length:.1f}" stroke-dashoffset="{offset:.1f}"
         style="transition:stroke-dashoffset .6s ease, stroke .3s ease"/>
-  <text x="100" y="94" text-anchor="middle" font-size="30" font-weight="700" fill="{colour}"
-        font-family="'Bebas Neue','Cairo',sans-serif">{text}</text>
+  <text x="100" y="92" text-anchor="middle" font-size="26" font-weight="800" fill="{colour}"
+        font-family="'Nunito','Cairo',sans-serif">{text}</text>
   <text x="100" y="118" text-anchor="middle" font-size="10" fill="#6a7d96" letter-spacing="1">{label}</text>
 </svg></div>"""
 
@@ -662,12 +662,14 @@ def whatsapp_pdf_share(pdf_bytes: bytes, filename: str, caption: str, button_lab
 
 st.markdown(
     f"""
-<div style="display:flex;align-items:center;gap:16px">
+<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;overflow:visible">
   <div style="font-size:3rem;line-height:1">🫁</div>
-  <div>
-    <div style="font-family:'Bebas Neue','Cairo',sans-serif;font-size:2.7rem;letter-spacing:.12em">
+  <div style="min-width:0">
+    <div style="font-family:'Nunito','Cairo',sans-serif;font-weight:800;font-size:2.15rem;letter-spacing:.03em;
+                line-height:1.25;padding:2px 0;overflow:visible;white-space:normal">
       {t('app_title')}</div>
-    <div style="font-size:.9rem;color:#6a7d96;letter-spacing:.06em;text-transform:uppercase">
+    <div style="font-size:.9rem;color:#6a7d96;letter-spacing:.06em;text-transform:uppercase;
+                line-height:1.5;margin-top:2px">
       {t('header_sub')}</div>
   </div>
 </div>
@@ -686,7 +688,7 @@ YN_LABELS = lambda value: t("yes") if value == "Yes" else t("no")
 
 with st.sidebar:
     st.markdown(
-        f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.5rem;letter-spacing:.12em;"
+        f"<div style='font-family:Nunito,Cairo,sans-serif;font-weight:800;font-size:1.3rem;letter-spacing:.03em;"
         f"border-bottom:1px solid #2a3347;padding-bottom:10px;margin-bottom:14px'>{t('sidebar_title')}</div>",
         unsafe_allow_html=True,
     )
@@ -731,10 +733,46 @@ with st.sidebar:
     }
     st.caption(t("live_note"))
 
-inputs = {
-    "NAME": patient_name.strip(),
-    "GENDER": 1 if gender == "Male" else 0, "AGE": int(age), **answers,
-}
+    inputs = {
+        "NAME": patient_name.strip(),
+        "GENDER": 1 if gender == "Male" else 0, "AGE": int(age), **answers,
+    }
+
+    if st.button(t("submit"), key="submit_btn", type="primary", width="stretch"):
+        result = compute_case(inputs)
+        pdf_bytes = build_case_pdf(result)
+        stamp = datetime.now()
+        safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", inputs["NAME"]).strip("_") or "patient"
+        pdf_name = f"lung_risk_{safe_name}.pdf"
+        record = {
+            "id": next_case_id(st.session_state.cases),
+            "time": stamp.strftime("%Y-%m-%d %H:%M:%S"),
+            "inputs": dict(inputs),
+            "probability": result["probability"],
+            "display": result["display"],
+            "count": result["count"],
+            "decision": result["decision"],
+            "top": [(str(f), float(v)) for f, v in result["contribution"].head(5).items()],
+        }
+        save_error = False
+        try:
+            record["pdf_file"] = save_submission(record, pdf_bytes, pdf_name)
+        except OSError:
+            save_error = True
+        st.session_state.cases.append(record)
+        try:
+            persist_cases(st.session_state.cases)
+        except OSError:
+            save_error = True
+        st.session_state["submission"] = {
+            "inputs": dict(inputs),
+            "result": result,
+            "pdf": pdf_bytes,
+            "pdf_name": pdf_name,
+            "time": record["time"],
+            "save_error": save_error,
+        }
+        st.rerun()
 
 tab_predict, tab_perf, tab_data, tab_log, tab_fail = st.tabs(
     [t("tab_predict"), t("tab_perf"), t("tab_data"), t("tab_log"), t("tab_fail")]
@@ -753,43 +791,6 @@ with tab_predict:
                 unsafe_allow_html=True,
             )
             st.caption(t("submit_hint"))
-            _, mid, _ = st.columns([1, 2, 1])
-            with mid:
-                if st.button(t("submit"), key="submit_btn", type="primary", width="stretch"):
-                    result = compute_case(inputs)
-                    pdf_bytes = build_case_pdf(result)
-                    stamp = datetime.now()
-                    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", inputs["NAME"]).strip("_") or "patient"
-                    pdf_name = f"lung_risk_{safe_name}.pdf"
-                    record = {
-                        "id": next_case_id(st.session_state.cases),
-                        "time": stamp.strftime("%Y-%m-%d %H:%M:%S"),
-                        "inputs": dict(inputs),
-                        "probability": result["probability"],
-                        "display": result["display"],
-                        "count": result["count"],
-                        "decision": result["decision"],
-                        "top": [(str(f), float(v)) for f, v in result["contribution"].head(5).items()],
-                    }
-                    save_error = False
-                    try:
-                        record["pdf_file"] = save_submission(record, pdf_bytes, pdf_name)
-                    except OSError:
-                        save_error = True
-                    st.session_state.cases.append(record)
-                    try:
-                        persist_cases(st.session_state.cases)
-                    except OSError:
-                        save_error = True
-                    st.session_state["submission"] = {
-                        "inputs": dict(inputs),
-                        "result": result,
-                        "pdf": pdf_bytes,
-                        "pdf_name": pdf_name,
-                        "time": record["time"],
-                        "save_error": save_error,
-                    }
-                    st.rerun()
         else:
             result = submission["result"]
             probability = result["probability"]
@@ -1074,7 +1075,7 @@ def case_summary_html(case: dict) -> str:
     )
     return (
         f"<div style='background:#161b25;border:1px solid {colour};border-radius:14px;padding:14px 16px'>"
-        f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.25rem;color:{colour}'>{title}</div>"
+        f"<div style='font-family:Nunito,Cairo,sans-serif;font-weight:800;font-size:1.1rem;color:{colour}'>{title}</div>"
         f"<div style='font-size:.95rem;font-weight:700;margin-top:4px'>{inp.get('NAME') or t('unnamed')}</div>"
         f"<div style='font-size:.85rem;margin:4px 0'>{pct} · {case['count']}/13 · {inp['AGE']} · {gender_txt}"
         f" · {t('smoking')}: {t('yes') if inp.get('SMOKING') else t('no')}</div>"
