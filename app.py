@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import re
 from datetime import datetime
@@ -19,6 +20,8 @@ from matplotlib.figure import Figure
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
+SUBMISSIONS = ROOT / "submissions"
+CASES_FILE = SUBMISSIONS / "saved_cases.json"
 
 st.set_page_config(
     page_title="Lung Cancer Risk — Survey Classifier",
@@ -80,7 +83,10 @@ T = {
     "symptom_count": ("Symptom count", "عدد الأعراض"),
     "yes": ("Yes", "نعم"),
     "no": ("No", "لا"),
-    "live_note": ("The result updates live as you change any answer.", "النتيجة بتتحدث تلقائياً مع أي تغيير في الإجابات."),
+    "live_note": ("Fill in the patient's answers, then press Submit to view the result.", "املأ إجابات المريض وبعدين اضغط إرسال لعرض النتيجة."),
+    "placeholder": ("🔒 The result is hidden until Submit is pressed.", "🔒 النتيجة مخفية لحد ما تضغط إرسال."),
+    "saved_note": ("Saved on this device: submissions/saved_cases.json + PDF copy.", "اتحفظت على الجهاز: submissions/saved_cases.json + نسخة PDF."),
+    "save_failed": ("Could not write the submission folder — result still shown.", "تعذر الحفظ في فولدر submissions — النتيجة معروضة برضه."),
     "tab_predict": ("🔮 Prediction", "🔮 التوقع"),
     "tab_perf": ("📊 Performance", "📊 الأداء"),
     "tab_data": ("📋 Dataset & EDA", "📋 البيانات والتحليل"),
@@ -123,7 +129,7 @@ T = {
     "save_case": ("💾 Save this case", "💾 احفظ الحالة"),
     "download_pdf": ("📄 Download PDF report", "📄 تحميل تقرير PDF"),
     "share_wa": ("🟢 Share on WhatsApp", "🟢 مشاركة على واتساب"),
-    "saved_msg": ("Case saved to the session log.", "الحالة اتحفظت في السجل."),
+    "saved_msg": ("Answers saved locally with a PDF copy.", "الإجابة اتحفظت عندك مع نسخة PDF."),
     "sub_cv": ("Cross-validation", "التحقق المتقاطع"),
     "sub_test": ("Hold-out test", "اختبار الاحتفاظ"),
     "sub_ablation": ("Balancing ablation", "تجربة الموازنة"),
@@ -213,14 +219,14 @@ T = {
     "eda_class_title": ("Class distribution", "توزيع الفئات"),
     "eda_symptom_title": ("Symptoms reported vs. diagnosis", "عدد الأعراض مقابل التشخيص"),
     "encoded_dataset": ("Encoded dataset", "البيانات بعد الترميز"),
-    "log_title": ("Saved cases (this session)", "الحالات المحفوظة (الجلسة الحالية)"),
+    "log_title": ("Saved cases (on this device)", "الحالات المحفوظة (على الجهاز)"),
     "log_caption": (
-        "Cases are kept in this browser session only — nothing is stored on a server. Save a case from the Prediction tab.",
-        "الحالات محفوظة في الجلسة الحالية بس — مفيش حاجة بتتخزن على سيرفر. احفظ حالة من تاب التوقع.",
+        "Every submitted answer is saved automatically to submissions/saved_cases.json with a PDF copy in submissions/. Demo cases stay in this session only.",
+        "كل إجابة بتترسل بتتحفظ تلقائياً في submissions/saved_cases.json مع نسخة PDF في submissions/. الحالات التجريبية في الجلسة الحالية بس.",
     ),
     "empty_log": (
-        "No saved cases yet. Press 'Save this case' in the Prediction tab, or load demo cases below.",
-        "لسه مفيش حالات محفوظة. اضغط «احفظ الحالة» في تاب التوقع، أو حمّل حالات تجريبية من تحت.",
+        "No saved cases yet. Press Submit in the Prediction tab, or load demo cases below.",
+        "لسه مفيش حالات محفوظة. اضغط إرسال في تاب التوقع، أو حمّل حالات تجريبية من تحت.",
     ),
     "load_demo": ("🎬 Load 4 demo cases", "🎬 تحميل 4 حالات تجريبية"),
     "clear_log": ("🗑 Clear log", "🗑 مسح السجل"),
@@ -332,11 +338,17 @@ st.markdown(
       --accent:#e63946;--accent2:#00c9a7;--text:#dce6f0;--muted:#6a7d96;}
 html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!important;color:var(--text);}
 .stApp{background:var(--bg)!important;}
-.main .block-container{padding-top:1.6rem;}
+.main .block-container{padding-top:1.1rem;max-width:1120px;margin:0 auto;}
 [data-testid="stSidebar"]{background:var(--surface)!important;border-right:1px solid var(--border);}
 [data-testid="stSidebar"] *{color:var(--text)!important;}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.55rem;}
 [data-testid="stSidebar"] label{font-size:.78rem!important;letter-spacing:.05em;
-    text-transform:uppercase;color:var(--muted)!important;font-weight:700!important;}
+    text-transform:uppercase;color:var(--muted)!important;font-weight:700!important;margin-bottom:0!important;}
+[data-testid="stSidebar"] .stRadio>div{gap:.4rem;}
+[data-testid="stSidebar"] .stSlider{padding-bottom:0;}
+.st-key-predwrap{max-width:760px;margin:0 auto;}
+.placeholder{background:var(--surface);border:1px dashed var(--border);border-radius:16px;
+    padding:34px 22px;text-align:center;color:var(--muted);font-size:.95rem;line-height:1.7;}
 .stTabs [data-baseweb="tab-list"]{background:var(--surface)!important;border-radius:10px;
     padding:4px;gap:4px;border:1px solid var(--border);width:fit-content;max-width:100%;flex-wrap:wrap;}
 .stTabs [data-baseweb="tab"]{font-weight:700!important;font-size:.82rem!important;
@@ -350,7 +362,7 @@ html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!im
           color:var(--muted);margin-bottom:6px;}
 .kpi .val{font-family:'Bebas Neue',sans-serif;font-size:2.2rem;color:var(--accent2);line-height:1;}
 .kpi .val.danger{color:var(--accent);}
-.result{border-radius:16px;padding:18px 24px;text-align:center;}
+.result{border-radius:16px;padding:18px 24px;text-align:center;max-width:760px;margin:0 auto;}
 .result.high{background:linear-gradient(135deg,#3a0a0e,#5c1016);border:1px solid var(--accent);}
 .result.low{background:linear-gradient(135deg,#022e28,#034a3e);border:1px solid var(--accent2);}
 .result .lbl{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:.1em;line-height:1.05;}
@@ -476,7 +488,7 @@ def push_chart(contribution: pd.Series) -> str:
         )
     return (
         f"<div style='background:#161b25;border:1px solid #2a3347;border-radius:10px;"
-        f"padding:12px 14px;margin:10px 0'>"
+        f"padding:12px 14px;margin:12px auto;max-width:760px'>"
         f"<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
         f"color:#6a7d96;margin-bottom:8px'>{t('push_title')}</div>{''.join(rows)}</div>"
     )
@@ -561,6 +573,36 @@ def build_case_pdf(result: dict) -> bytes:
     return buffer.getvalue()
 
 
+def load_saved_cases() -> list[dict]:
+    if not CASES_FILE.exists():
+        return []
+    try:
+        return json.loads(CASES_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def persist_cases(cases: list[dict]) -> None:
+    SUBMISSIONS.mkdir(exist_ok=True)
+    saved = [c for c in cases if not c.get("demo")]
+    CASES_FILE.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def next_case_id(cases: list[dict]) -> int:
+    return max((int(c.get("id", 0)) for c in cases), default=0) + 1
+
+
+def save_submission(record: dict, pdf_bytes: bytes, pdf_name: str) -> str:
+    SUBMISSIONS.mkdir(exist_ok=True)
+    digest = base64.urlsafe_b64encode(
+        hashlib.sha1(pdf_name.encode("utf-8") + record["time"].encode("utf-8")).digest()
+    ).decode()[:6]
+    stored_name = f"{record['time'].replace(':', '').replace(' ', '_')}_{digest}_{pdf_name}"
+    (SUBMISSIONS / stored_name).write_bytes(pdf_bytes)
+    record["pdf_file"] = stored_name
+    return stored_name
+
+
 def pdf_text(text: str) -> str:
     if any("\u0600" <= ch <= "\u06ff" for ch in text):
         import arabic_reshaper
@@ -635,9 +677,7 @@ st.markdown(
 )
 
 if "cases" not in st.session_state:
-    st.session_state.cases = []
-if "submitted" not in st.session_state:
-    st.session_state.submitted = False
+    st.session_state.cases = load_saved_cases()
 
 YN_LABELS = lambda value: t("yes") if value == "Yes" else t("no")
 
@@ -655,11 +695,10 @@ with st.sidebar:
         format_func=lambda v: t(v.lower()),
     )
     age = st.slider(t("age"), 20, 90, 55)
-    smoking_on = st.toggle(t("smoking"), value=False, key="smoking_w")
 
     st.markdown(
         f"<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
-        f"color:#6a7d96;margin:16px 0 10px;border-top:1px solid #2a3347;padding-top:14px'>"
+        f"color:#6a7d96;margin:12px 0 8px;border-top:1px solid #2a3347;padding-top:12px'>"
         f"{t('symptoms_sec')}</div>",
         unsafe_allow_html=True,
     )
@@ -671,7 +710,7 @@ with st.sidebar:
         return 1 if choice == "Yes" else 0
 
     answers = {
-        "SMOKING": 1 if smoking_on else 0,
+        "SMOKING": yn("smoking", "sm"),
         "YELLOW_FINGERS": yn("yellow_fingers", "yf"),
         "ANXIETY": yn("anxiety", "ax"),
         "PEER_PRESSURE": yn("peer_pressure", "pp"),
@@ -688,130 +727,147 @@ with st.sidebar:
     st.caption(t("live_note"))
 
 inputs = {
-    "NAME": patient_name.strip() or t("unnamed"),
+    "NAME": patient_name.strip(),
     "GENDER": 1 if gender == "Male" else 0, "AGE": int(age), **answers,
 }
-result = compute_case(inputs)
-probability = result["probability"]
-display = result["display"]
-count = result["count"]
-decision = result["decision"]
-contribution = result["contribution"]
-row = result["row"]
 
 tab_predict, tab_perf, tab_data, tab_log, tab_fail = st.tabs(
     [t("tab_predict"), t("tab_perf"), t("tab_data"), t("tab_log"), t("tab_fail")]
 )
 
 with tab_predict:
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        if decision == "floor":
+    submission = st.session_state.get("submission")
+    if submission is not None and submission["inputs"] != inputs:
+        st.session_state["submission"] = None
+        submission = None
+
+    with st.container(key="predwrap"):
+        if submission is None:
             st.markdown(
-                f"<div class='result low'><div class='lbl' style='color:#00c9a7'>{t('low_risk')}</div>"
-                f"<div class='sub'>{t('no_sym_text')}<br><span style='font-size:.78rem'>{t('no_sym_note')}</span>"
-                f"</div></div>",
+                f"<div class='placeholder'>{t('placeholder')}</div>",
                 unsafe_allow_html=True,
             )
-            gauge_text = "<5%"
-        elif decision == "ood":
-            st.markdown(
-                f"<div class='result' style='background:linear-gradient(135deg,#3a2a05,#5c4408);"
-                f"border:1px solid #f4a261'>"
-                f"<div class='lbl' style='color:#f4a261'>{t('ood_title')}</div>"
-                f"<div class='sub'>{t('ood_text', count=count, raw=f'{probability * 100:.1f}')}</div></div>",
-                unsafe_allow_html=True,
-            )
-            gauge_text = f"{probability * 100:.1f}%"
+            st.caption(t("submit_hint"))
+            _, mid, _ = st.columns([1, 2, 1])
+            with mid:
+                if st.button(t("submit"), key="submit_btn", type="primary", width="stretch"):
+                    result = compute_case(inputs)
+                    pdf_bytes = build_case_pdf(result)
+                    stamp = datetime.now()
+                    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", inputs["NAME"]).strip("_") or "patient"
+                    pdf_name = f"lung_risk_{safe_name}.pdf"
+                    record = {
+                        "id": next_case_id(st.session_state.cases),
+                        "time": stamp.strftime("%Y-%m-%d %H:%M:%S"),
+                        "inputs": dict(inputs),
+                        "probability": result["probability"],
+                        "display": result["display"],
+                        "count": result["count"],
+                        "decision": result["decision"],
+                        "top": [(str(f), float(v)) for f, v in result["contribution"].head(5).items()],
+                    }
+                    save_error = False
+                    try:
+                        record["pdf_file"] = save_submission(record, pdf_bytes, pdf_name)
+                    except OSError:
+                        save_error = True
+                    st.session_state.cases.append(record)
+                    try:
+                        persist_cases(st.session_state.cases)
+                    except OSError:
+                        save_error = True
+                    st.session_state["submission"] = {
+                        "inputs": dict(inputs),
+                        "result": result,
+                        "pdf": pdf_bytes,
+                        "pdf_name": pdf_name,
+                        "time": record["time"],
+                        "save_error": save_error,
+                    }
+                    st.rerun()
         else:
-            flagged = decision == "high"
-            cls = "high" if flagged else "low"
-            colour = "#e63946" if flagged else "#00c9a7"
-            label = t("high_risk") if flagged else t("low_risk")
-            st.markdown(
-                f"<div class='result {cls}'><div class='lbl' style='color:{colour}'>{label}</div>"
-                f"<div class='sub'>{t('cancer_prob', pct=f'{probability * 100:.1f}')}"
-                f"<br>{t('threshold_line', thr=f'{threshold_default:.2f}')}</div></div>",
-                unsafe_allow_html=True,
+            result = submission["result"]
+            probability = result["probability"]
+            display = result["display"]
+            count = result["count"]
+            decision = result["decision"]
+            contribution = result["contribution"]
+            submitted_inputs = submission["inputs"]
+            display_name = submitted_inputs["NAME"] or t("unnamed")
+
+            if decision == "floor":
+                st.markdown(
+                    f"<div class='result low'><div class='lbl' style='color:#00c9a7'>{t('low_risk')}</div>"
+                    f"<div class='sub'>{t('no_sym_text')}<br><span style='font-size:.78rem'>{t('no_sym_note')}</span>"
+                    f"</div></div>",
+                    unsafe_allow_html=True,
+                )
+                gauge_text = "<5%"
+            elif decision == "ood":
+                st.markdown(
+                    f"<div class='result' style='background:linear-gradient(135deg,#3a2a05,#5c4408);"
+                    f"border:1px solid #f4a261'>"
+                    f"<div class='lbl' style='color:#f4a261'>{t('ood_title')}</div>"
+                    f"<div class='sub'>{t('ood_text', count=count, raw=f'{probability * 100:.1f}')}</div></div>",
+                    unsafe_allow_html=True,
+                )
+                gauge_text = f"{probability * 100:.1f}%"
+            else:
+                flagged = decision == "high"
+                cls = "high" if flagged else "low"
+                colour = "#e63946" if flagged else "#00c9a7"
+                label = t("high_risk") if flagged else t("low_risk")
+                st.markdown(
+                    f"<div class='result {cls}'><div class='lbl' style='color:{colour}'>{label}</div>"
+                    f"<div class='sub'>{t('cancer_prob', pct=f'{probability * 100:.1f}')}"
+                    f"<br>{t('threshold_line', thr=f'{threshold_default:.2f}')}</div></div>",
+                    unsafe_allow_html=True,
+                )
+                gauge_text = f"{display * 100:.1f}%"
+
+            st.markdown(gauge_svg(display, result["colour"], gauge_text), unsafe_allow_html=True)
+            st.markdown(push_chart(contribution), unsafe_allow_html=True)
+
+            c1, c2, c3 = st.columns(3)
+            for column, title, value in [
+                (c1, t("kpi_no_cancer"), f"{(1 - display) * 100:.1f}%"),
+                (c2, t("kpi_cancer"), f"{display * 100:.1f}%"),
+                (c3, t("kpi_symptoms"), f"{count} / 13"),
+            ]:
+                column.markdown(
+                    f"<div class='kpi'><div class='lbl'>{title}</div>"
+                    f"<div class='val'>{value}</div></div>",
+                    unsafe_allow_html=True,
+                )
+
+            share_label = decision_text(decision, probability, display)[0]
+            if decision == "floor":
+                share_label = "LOW RISK (<5%)"
+            wa_text = t(
+                "wa_msg", name=display_name, age=submitted_inputs["AGE"],
+                pct=f"{display * 100:.1f}", label=share_label,
+                count=count, date=submission["time"][:16],
             )
-            gauge_text = f"{display * 100:.1f}%"
-
-        colour = result["colour"]
-        st.markdown(gauge_svg(display, colour, gauge_text), unsafe_allow_html=True)
-
-        st.markdown(push_chart(contribution), unsafe_allow_html=True)
-
-        c1, c2, c3 = st.columns(3)
-        for column, title, value in [
-            (c1, t("kpi_no_cancer"), f"{(1 - display) * 100:.1f}%"),
-            (c2, t("kpi_cancer"), f"{display * 100:.1f}%"),
-            (c3, t("kpi_symptoms"), f"{count} / 13"),
-        ]:
-            column.markdown(
-                f"<div class='kpi'><div class='lbl'>{title}</div>"
-                f"<div class='val'>{value}</div></div>",
-                unsafe_allow_html=True,
-            )
-
-        pdf_bytes = build_case_pdf(result)
-        stamp = datetime.now()
-        share_label = decision_text(decision, probability, display)[0]
-        if decision == "floor":
-            share_label = "LOW RISK (<5%)"
-        safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", inputs["NAME"]).strip("_") or "patient"
-        pdf_name = f"lung_risk_{safe_name}.pdf"
-        wa_text = t(
-            "wa_msg", name=inputs["NAME"], age=inputs["AGE"],
-            pct=f"{display * 100:.1f}", label=share_label,
-            count=count, date=stamp.strftime("%Y-%m-%d %H:%M"),
-        )
-        b1, b2, _ = st.columns(3)
-        with b1:
-            if st.button(t("submit"), key="submit_btn", type="primary"):
-                st.session_state["submitted"] = True
-        with b2:
-            if st.button(t("save_case"), key="save_case"):
-                st.session_state.cases.append({
-                    "id": len(st.session_state.cases) + 1,
-                    "time": stamp.strftime("%Y-%m-%d %H:%M:%S"),
-                    "inputs": dict(inputs),
-                    "probability": probability,
-                    "display": display,
-                    "count": count,
-                    "decision": decision,
-                    "top": [(str(f), float(v)) for f, v in contribution.head(5).items()],
-                })
-                st.success(t("saved_msg"))
-
-        if st.session_state.get("submitted"):
             st.markdown(
                 f"<div class='result low' style='padding:11px 16px;text-align:start'>"
-                f"<div class='sub' style='margin:0'>{t('submitted_title', name=inputs['NAME'], age=inputs['AGE'])}</div>"
+                f"<div class='sub' style='margin:0'>{t('submitted_title', name=display_name, age=submitted_inputs['AGE'])}</div>"
                 f"</div>",
                 unsafe_allow_html=True,
             )
+            if submission["save_error"]:
+                st.warning(t("save_failed"))
+            else:
+                st.caption(t("saved_note"))
             d1, d2 = st.columns(2)
             with d1:
                 st.download_button(
-                    t("download_pdf"), data=pdf_bytes, file_name=pdf_name,
-                    mime="application/pdf", key="download_pdf",
+                    t("download_pdf"), data=submission["pdf"], file_name=submission["pdf_name"],
+                    mime="application/pdf", key="download_pdf", width="stretch",
                 )
             with d2:
-                whatsapp_pdf_share(pdf_bytes, pdf_name, wa_text, t("wa_pdf"), t("wa_pdf_hint"))
-        else:
-            st.caption(t("submit_hint"))
-
-    with right:
-        st.markdown(f"<div class='sec'>{t('why')}</div>", unsafe_allow_html=True)
-        for feature, value in contribution.head(5).items():
-            direction = "up" if value > 0 else "down"
-            effect = t("increased") if value > 0 else t("reduced")
-            st.markdown(
-                f"<div class='factor'><span class='name'>{feature_label(feature)}</span>"
-                f"<span class='pill {direction}'>{effect} · {float(value):+.3f}</span></div>",
-                unsafe_allow_html=True,
-            )
-        st.caption(t("shap_caption"))
+                whatsapp_pdf_share(
+                    submission["pdf"], submission["pdf_name"], wa_text, t("wa_pdf"), t("wa_pdf_hint")
+                )
 
 with tab_perf:
     sub_cv, sub_test, sub_ablation, sub_diag = st.tabs(
@@ -1014,7 +1070,7 @@ def case_summary_html(case: dict) -> str:
     return (
         f"<div style='background:#161b25;border:1px solid {colour};border-radius:14px;padding:14px 16px'>"
         f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.25rem;color:{colour}'>{title}</div>"
-        f"<div style='font-size:.95rem;font-weight:700;margin-top:4px'>{inp.get('NAME', '—')}</div>"
+        f"<div style='font-size:.95rem;font-weight:700;margin-top:4px'>{inp.get('NAME') or t('unnamed')}</div>"
         f"<div style='font-size:.85rem;margin:4px 0'>{pct} · {case['count']}/13 · {inp['AGE']} · {gender_txt}"
         f" · {t('smoking')}: {t('yes') if inp.get('SMOKING') else t('no')}</div>"
         f"<div style='margin-top:8px'>{factors}</div></div>"
@@ -1048,7 +1104,7 @@ with tab_log:
             item["NAME"] = f"{t('demo_patient')} {idx}"
             demo = compute_case(item)
             st.session_state.cases.append({
-                "id": len(st.session_state.cases) + 1,
+                "id": next_case_id(st.session_state.cases),
                 "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " (demo)",
                 "inputs": item,
                 "probability": demo["probability"],
@@ -1056,10 +1112,15 @@ with tab_log:
                 "count": demo["count"],
                 "decision": demo["decision"],
                 "top": [(str(f), float(v)) for f, v in demo["contribution"].head(3).items()],
+                "demo": True,
             })
         st.rerun()
     if ctl2.button(t("clear_log"), key="clear_log"):
+        for case in st.session_state.cases:
+            if not case.get("demo") and case.get("pdf_file"):
+                (SUBMISSIONS / case["pdf_file"]).unlink(missing_ok=True)
         st.session_state.cases = []
+        persist_cases([])
         st.rerun()
 
     cases = st.session_state.cases
@@ -1071,7 +1132,7 @@ with tab_log:
             rows.append({
                 t("cases_col"): f"#{case['id']}",
                 t("time_col"): case["time"],
-                t("patient_name"): case["inputs"].get("NAME", "—"),
+                t("patient_name"): case["inputs"].get("NAME") or "—",
                 t("col_age"): case["inputs"]["AGE"],
                 t("col_gender"): t("male") if case["inputs"]["GENDER"] == 1 else t("female"),
                 t("col_count"): case["count"],
@@ -1083,7 +1144,11 @@ with tab_log:
         remove_options = {f"#{c['id']} · {c['time']}": idx for idx, c in enumerate(cases)}
         chosen = st.selectbox(t("remove_case"), list(remove_options), key="remove_choice")
         if st.button(t("remove_case"), key="do_remove"):
+            removed = st.session_state.cases[remove_options[chosen]]
+            if not removed.get("demo") and removed.get("pdf_file"):
+                (SUBMISSIONS / removed["pdf_file"]).unlink(missing_ok=True)
             del st.session_state.cases[remove_options[chosen]]
+            persist_cases(st.session_state.cases)
             st.rerun()
 
         labels = {

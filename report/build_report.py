@@ -192,7 +192,7 @@ def build_report():
          "explain every prediction, a medical-cost analysis shows how the threshold would move if a "
          "missed cancer is weighted 1–20× a false alarm, and the two test errors are analysed openly. "
          "The results are delivered as a Jupyter notebook, a reproducible training script, and an "
-         "interactive Streamlit application with Arabic/English support, a live risk gauge, per-case "
+         "interactive Streamlit application with Arabic/English support, an animated risk gauge, per-case "
          "PDF reports, a case log with comparison and aggregate statistics, and a dedicated "
          "'when the model fails' screen.")
 
@@ -567,9 +567,9 @@ def build_report():
          "unnecessary resampling, reports uncertainty with confidence intervals, and makes its "
          "errors visible. The pipeline is reproducible from a single script (train_model.py), "
          "documented in a notebook, and exposed through a bilingual Streamlit demo that includes a "
-         "live colour-changing gauge, per-factor push chart, PDF case report, WhatsApp sharing, "
-         "session case log with case comparison and aggregate statistics, and an error-analysis "
-         "screen.")
+         "colour-changing submit-gated gauge, per-factor push chart, saved PDF case report, WhatsApp "
+         "sharing, persistent local case log with case comparison and aggregate statistics, and an "
+         "error-analysis screen.")
     para(doc,
          "Future work: validate on an external cohort; collect richer features (imaging, laboratory "
          "results, longitudinal records); explore unequal-cost threshold policies in a prospective "
@@ -580,15 +580,18 @@ def build_report():
     doc.add_heading("10. Interactive Application", level=1)
     para(doc,
          "The Streamlit app (app.py) loads the saved calibrated model and a raw Random Forest "
-         "explainer. The risk gauge and result card update live as any sidebar answer changes "
-         "(patient name, gender, age slider, smoking toggle, 12 symptom radios); the circular gauge changes colour "
-         "with risk (red high, teal low, amber out-of-range, green '<5%' floor for zero symptoms). "
-         "Each prediction shows top-5 SHAP factor pills and a diverging push-direction bar chart, "
-         "and offers actions: save to the in-session case log, or press Submit to prepare a one-page PDF "
-         "case report (patient name and age, inputs, result, threshold, top 3 factors, date and "
-         "disclaimer) that can be downloaded or sent to WhatsApp (on mobile the PDF is attached via "
-         "the share sheet; on PC it downloads and WhatsApp opens to attach the file). "
-         "The case log tab lists saved cases, compares any two side by side, and "
+         "explainer. The sidebar collects patient name, gender, age and 13 Yes/No factor radios "
+         "(including smoking). Results are hidden until the user presses Submit; pressing Submit "
+         "computes the prediction, saves the answer to a local submissions/saved_cases.json file "
+         "with a PDF copy, and reveals the result: the circular gauge changes colour with risk "
+         "(red high, teal low, amber out-of-range, green '<5%' floor for zero symptoms) alongside a "
+         "diverging SHAP push-direction bar chart. Changing any answer hides the result again until "
+         "the next Submit. The one-page PDF case report (patient name and age, inputs, result, "
+         "threshold, top 3 factors, date and disclaimer) can be downloaded or sent to WhatsApp (on "
+         "mobile the PDF is attached via the share sheet; on PC it downloads and WhatsApp opens to "
+         "attach the file). "
+         "The case log tab lists saved cases (persisted across reloads in the local submissions "
+         "folder), compares any two side by side, and "
          "displays aggregate statistics (mean risk, high/low counts, per-case bar chart, most "
          "frequent factors) with one-click demo cases. The performance tab has four sub-tabs "
          "(cross-validation including repeated 5×5, hold-out test with bootstrap CI and confusion "
@@ -741,9 +744,10 @@ def build_qa():
          "downloads it and opens WhatsApp on desktop to attach it (fully automatic attachment "
          "would need the WhatsApp Business API)."),
         ("What is stored in the case log?",
-         "Nothing on a server: saved cases live only in the current browser session (session_state). "
+         "Each submitted answer is saved locally in submissions/saved_cases.json with a PDF copy in "
+         "the same folder on the machine running the app; nothing is sent to a server. "
          "The log supports comparison of two cases, aggregate statistics and a one-click demo of "
-         "four sample patients."),
+         "four sample patients (demo cases stay in the session only)."),
         ("How do I run the project?",
          "py -3.13 -m pip install -r requirements.txt; py -3.13 train_model.py to regenerate "
          "assets; py -3.13 -m streamlit run app.py to launch the demo; open "
