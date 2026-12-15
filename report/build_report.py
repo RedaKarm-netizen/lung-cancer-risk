@@ -581,12 +581,14 @@ def build_report():
     para(doc,
          "The Streamlit app (app.py) loads the saved calibrated model and a raw Random Forest "
          "explainer. The risk gauge and result card update live as any sidebar answer changes "
-         "(gender, age slider, smoking toggle, 12 symptom radios); the circular gauge changes colour "
+         "(patient name, gender, age slider, smoking toggle, 12 symptom radios); the circular gauge changes colour "
          "with risk (red high, teal low, amber out-of-range, green '<5%' floor for zero symptoms). "
          "Each prediction shows top-5 SHAP factor pills and a diverging push-direction bar chart, "
-         "and offers three actions: save to the in-session case log, download a one-page PDF case "
-         "report (inputs, result, threshold, top 3 factors, date, disclaimer), or share a prefilled "
-         "WhatsApp message. The case log tab lists saved cases, compares any two side by side, and "
+         "and offers actions: save to the in-session case log, or press Submit to prepare a one-page PDF "
+         "case report (patient name and age, inputs, result, threshold, top 3 factors, date and "
+         "disclaimer) that can be downloaded or sent to WhatsApp (on mobile the PDF is attached via "
+         "the share sheet; on PC it downloads and WhatsApp opens to attach the file). "
+         "The case log tab lists saved cases, compares any two side by side, and "
          "displays aggregate statistics (mean risk, high/low counts, per-case bar chart, most "
          "frequent factors) with one-click demo cases. The performance tab has four sub-tabs "
          "(cross-validation including repeated 5×5, hold-out test with bootstrap CI and confusion "
@@ -733,9 +735,11 @@ def build_qa():
          "count; no patient IDs so near-duplicates may remain; binary target; calibration and "
          "threshold fitted on small samples; educational only — not a medical device."),
         ("Why does the app have a PDF report and WhatsApp button?",
-         "To make results usable and auditable: the PDF contains patient inputs, result, "
-         "threshold, top 3 SHAP factors, date and the disclaimer; WhatsApp creates a manually "
-         "confirmed prefilled message (automatic sending would need the WhatsApp Business API)."),
+         "To make results usable and auditable: after pressing Submit the PDF contains the "
+         "patient's name and age, inputs, result, threshold, top 3 SHAP factors, date and the "
+         "disclaimer; the WhatsApp button sends that PDF file on mobile (Web Share API) or "
+         "downloads it and opens WhatsApp on desktop to attach it (fully automatic attachment "
+         "would need the WhatsApp Business API)."),
         ("What is stored in the case log?",
          "Nothing on a server: saved cases live only in the current browser session (session_state). "
          "The log supports comparison of two cases, aggregate statistics and a one-click demo of "

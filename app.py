@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import re
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import quote
 
 import joblib
 import numpy as np
 import pandas as pd
 import shap
 import streamlit as st
+import streamlit.components.v1 as components
 from matplotlib.figure import Figure
 
 ROOT = Path(__file__).resolve().parent
@@ -38,6 +40,25 @@ T = {
         "ده مش جهاز طبي ومش بديل عن تقييم الطبيب.",
     ),
     "sidebar_title": ("🔬 Patient input", "🔬 بيانات المريض"),
+    "patient_name": ("Patient name", "اسم المريض"),
+    "patient_name_ph": ("e.g. Ahmed Mohamed", "مثال: أحمد محمد"),
+    "unnamed": ("Unnamed patient", "بدون اسم"),
+    "submit": ("✅ Submit", "✅ إرسال"),
+    "submitted_title": ("Report ready — {name} · {age} years", "التقرير جاهز — {name} · {age} سنة"),
+    "submit_hint": ("Enter the patient's name and age, then press Submit to prepare the PDF report.", "اكتب اسم المريض وسنه وبعدين اضغط إرسال لتجهيز تقرير الـ PDF."),
+    "wa_pdf": ("🟢 Send PDF on WhatsApp", "🟢 إرسال الـ PDF على واتساب"),
+    "wa_pdf_hint": (
+        "On mobile, the PDF is attached directly through the share sheet. On PC, the PDF is "
+        "downloaded and WhatsApp opens — attach the downloaded file to the chat.",
+        "على الموبايل الـ PDF بيتشاف تلقائياً في قائمة المشاركة. على الكمبيوتر الـ PDF بيتحمّل وواتساب بيفتح — ارفق الملف اللي اتحمّل في الشات.",
+    ),
+    "wa_ready": ("PDF ready to share.", "الـ PDF جاهز للمشاركة."),
+    "wa_msg": (
+        "Lung Cancer Risk report for {name} ({age} years) — educational demo, not a diagnosis.\n"
+        "Risk score: {pct}% · Decision: {label} · Symptoms: {count}/13\nDate: {date}",
+        "تقرير مخاطر سرطان الرئة لـ {name} ({age} سنة) — عرض تعليمي مش تشخيص.\n"
+        "درجة الخطر: {pct}% · القرار: {label} · الأعراض: {count}/13\nالتاريخ: {date}",
+    ),
     "gender": ("Gender", "النوع"),
     "male": ("Male", "ذكر"),
     "female": ("Female", "أنثى"),
@@ -101,12 +122,6 @@ T = {
     "download_pdf": ("📄 Download PDF report", "📄 تحميل تقرير PDF"),
     "share_wa": ("🟢 Share on WhatsApp", "🟢 مشاركة على واتساب"),
     "saved_msg": ("Case saved to the session log.", "الحالة اتحفظت في السجل."),
-    "wa_msg": (
-        "Lung Cancer Risk demo (educational, not a diagnosis)\nRisk score: {pct}%\nDecision: {label}\n"
-        "Symptoms reported: {count}/13\nDate: {date}",
-        "عرض تعليمي لمخاطر سرطان الرئة (مش تشخيص)\nدرجة الخطر: {pct}%\nالقرار: {label}\n"
-        "عدد الأعراض: {count}/13\nالتاريخ: {date}",
-    ),
     "sub_cv": ("Cross-validation", "التحقق المتقاطع"),
     "sub_test": ("Hold-out test", "اختبار الاحتفاظ"),
     "sub_ablation": ("Balancing ablation", "تجربة الموازنة"),
@@ -220,6 +235,7 @@ T = {
     "common_symptoms": ("Most frequently reported factors", "أكثر العوامل تكراراً"),
     "agg_chart": ("Risk score per saved case", "درجة الخطر لكل حالة محفوظة"),
     "need_two": ("Save at least two cases to compare them.", "احفظ حالتين على الأقل عشان تقارنهم."),
+    "demo_patient": ("Demo patient", "مريض تجريبي"),
     "cases_col": ("Case", "الحالة"),
     "time_col": ("Time", "الوقت"),
     "fail_title": ("When the model fails", "لما الموديل يغلط"),
@@ -493,8 +509,10 @@ def build_case_pdf(result: dict) -> bytes:
     line("survey. It is not a medical device and must never replace a physician's assessment.", 9.5, "bold", "#8a4b00", 0.034)
 
     line("1. Patient input", 12.5, "bold", "#161b25", 0.026)
+    patient = pdf_text(inputs.get("NAME") or "Unnamed patient")
     gender = "Male" if inputs["GENDER"] == 1 else "Female"
-    line(f"Gender: {gender}      Age: {inputs['AGE']}      Symptoms reported: {result['count']} / 13", 10.5)
+    line(f"Patient: {patient}      Gender: {gender}      Age: {inputs['AGE']}", 10.5)
+    line(f"Symptoms reported: {result['count']} / 13", 10.5)
     reported = [feature_label(s) for s in SYMPTOMS if inputs.get(s, 0) == 1]
     line("Reported factors: " + (", ".join(reported) if reported else "none"), 10.5, gap=0.034)
 
@@ -541,6 +559,60 @@ def build_case_pdf(result: dict) -> bytes:
     return buffer.getvalue()
 
 
+def pdf_text(text: str) -> str:
+    if any("\u0600" <= ch <= "\u06ff" for ch in text):
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+
+        return get_display(arabic_reshaper.reshape(text))
+    return text
+
+
+def whatsapp_pdf_share(pdf_bytes: bytes, filename: str, caption: str, button_label: str, hint: str):
+    b64 = base64.b64encode(pdf_bytes).decode("ascii")
+    html = f"""
+<style>
+  body {{ margin:0; font-family:'Nunito','Cairo',sans-serif; background:transparent; {'direction:rtl;' if is_ar else ''} }}
+  #waBtn {{ background:linear-gradient(135deg,#128c4a,#0b6b37); color:#fff; border:none;
+    border-radius:10px; padding:11px 16px; font-size:15px; font-weight:700; cursor:pointer;
+    width:100%; box-shadow:0 4px 18px rgba(18,140,74,.3); }}
+  #waMsg {{ color:#8fd6b0; font-size:11px; margin-top:6px; min-height:14px; }}
+</style>
+<button id="waBtn">{button_label}</button>
+<div id="waMsg"></div>
+<div style="color:#6a7d96;font-size:11px;margin-top:6px;line-height:1.4">{hint}</div>
+<script>
+  const b64 = "{b64}";
+  const filename = {json.dumps(filename)};
+  const caption = {json.dumps(caption)};
+  function makeFile() {{
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], filename, {{ type: "application/pdf" }});
+  }}
+  document.getElementById("waBtn").onclick = async function () {{
+    const file = makeFile();
+    const msg = document.getElementById("waMsg");
+    try {{
+      if (navigator.canShare && navigator.canShare({{ files: [file] }})) {{
+        await navigator.share({{ files: [file], title: filename, text: caption }});
+        msg.innerText = "{t('wa_ready')}";
+        return;
+      }}
+    }} catch (err) {{}}
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+    a.remove();
+    const wa = "https://wa.me/?text=" + encodeURIComponent(caption + "\\n(PDF downloaded: " + filename + ")");
+    window.open(wa, "_blank");
+  }};
+</script>
+"""
+    components.html(html, height=118)
+
+
 st.markdown(
     f"""
 <div style="display:flex;align-items:center;gap:14px">
@@ -562,6 +634,8 @@ st.markdown(
 
 if "cases" not in st.session_state:
     st.session_state.cases = []
+if "submitted" not in st.session_state:
+    st.session_state.submitted = False
 
 YN_LABELS = lambda value: t("yes") if value == "Yes" else t("no")
 
@@ -570,6 +644,9 @@ with st.sidebar:
         f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.3rem;letter-spacing:.12em;"
         f"border-bottom:1px solid #2a3347;padding-bottom:10px;margin-bottom:16px'>{t('sidebar_title')}</div>",
         unsafe_allow_html=True,
+    )
+    patient_name = st.text_input(
+        t("patient_name"), key="patient_name_w", placeholder=t("patient_name_ph")
     )
     gender = st.radio(
         t("gender"), ["Male", "Female"], horizontal=True, key="gender_w",
@@ -608,7 +685,10 @@ with st.sidebar:
     }
     st.caption(t("live_note"))
 
-inputs = {"GENDER": 1 if gender == "Male" else 0, "AGE": int(age), **answers}
+inputs = {
+    "NAME": patient_name.strip() or t("unnamed"),
+    "GENDER": 1 if gender == "Male" else 0, "AGE": int(age), **answers,
+}
 result = compute_case(inputs)
 probability = result["probability"]
 display = result["display"]
@@ -676,12 +756,18 @@ with tab_predict:
         share_label = decision_text(decision, probability, display)[0]
         if decision == "floor":
             share_label = "LOW RISK (<5%)"
+        safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", inputs["NAME"]).strip("_") or "patient"
+        pdf_name = f"lung_risk_{safe_name}.pdf"
         wa_text = t(
-            "wa_msg", pct=f"{display * 100:.1f}", label=share_label,
+            "wa_msg", name=inputs["NAME"], age=inputs["AGE"],
+            pct=f"{display * 100:.1f}", label=share_label,
             count=count, date=stamp.strftime("%Y-%m-%d %H:%M"),
         )
-        b1, b2, b3 = st.columns(3)
+        b1, b2, _ = st.columns(3)
         with b1:
+            if st.button(t("submit"), key="submit_btn", type="primary"):
+                st.session_state["submitted"] = True
+        with b2:
             if st.button(t("save_case"), key="save_case"):
                 st.session_state.cases.append({
                     "id": len(st.session_state.cases) + 1,
@@ -691,17 +777,27 @@ with tab_predict:
                     "display": display,
                     "count": count,
                     "decision": decision,
-                    "top": [(str(f), float(v)) for f, v in contribution.head(3).items()],
+                    "top": [(str(f), float(v)) for f, v in contribution.head(5).items()],
                 })
                 st.success(t("saved_msg"))
-        with b2:
-            st.download_button(
-                t("download_pdf"), data=pdf_bytes,
-                file_name=f"lung_risk_case_{stamp:%Y%m%d_%H%M%S}.pdf",
-                mime="application/pdf", key="download_pdf",
+
+        if st.session_state.get("submitted"):
+            st.markdown(
+                f"<div class='result low' style='padding:11px 16px;text-align:start'>"
+                f"<div class='sub' style='margin:0'>{t('submitted_title', name=inputs['NAME'], age=inputs['AGE'])}</div>"
+                f"</div>",
+                unsafe_allow_html=True,
             )
-        with b3:
-            st.link_button(t("share_wa"), f"https://wa.me/?text={quote(wa_text)}")
+            d1, d2 = st.columns(2)
+            with d1:
+                st.download_button(
+                    t("download_pdf"), data=pdf_bytes, file_name=pdf_name,
+                    mime="application/pdf", key="download_pdf",
+                )
+            with d2:
+                whatsapp_pdf_share(pdf_bytes, pdf_name, wa_text, t("wa_pdf"), t("wa_pdf_hint"))
+        else:
+            st.caption(t("submit_hint"))
 
     with right:
         st.markdown(f"<div class='sec'>{t('why')}</div>", unsafe_allow_html=True)
@@ -916,7 +1012,8 @@ def case_summary_html(case: dict) -> str:
     return (
         f"<div style='background:#161b25;border:1px solid {colour};border-radius:14px;padding:14px 16px'>"
         f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.25rem;color:{colour}'>{title}</div>"
-        f"<div style='font-size:.85rem;margin:6px 0'>{pct} · {case['count']}/13 · {inp['AGE']} · {gender_txt}"
+        f"<div style='font-size:.95rem;font-weight:700;margin-top:4px'>{inp.get('NAME', '—')}</div>"
+        f"<div style='font-size:.85rem;margin:4px 0'>{pct} · {case['count']}/13 · {inp['AGE']} · {gender_txt}"
         f" · {t('smoking')}: {t('yes') if inp.get('SMOKING') else t('no')}</div>"
         f"<div style='margin-top:8px'>{factors}</div></div>"
     )
@@ -945,7 +1042,8 @@ with tab_log:
     st.caption(t("log_caption"))
     ctl1, ctl2 = st.columns(2)
     if ctl1.button(t("load_demo"), key="load_demo"):
-        for item in demo_inputs():
+        for idx, item in enumerate(demo_inputs(), 1):
+            item["NAME"] = f"{t('demo_patient')} {idx}"
             demo = compute_case(item)
             st.session_state.cases.append({
                 "id": len(st.session_state.cases) + 1,
@@ -971,6 +1069,7 @@ with tab_log:
             rows.append({
                 t("cases_col"): f"#{case['id']}",
                 t("time_col"): case["time"],
+                t("patient_name"): case["inputs"].get("NAME", "—"),
                 t("col_age"): case["inputs"]["AGE"],
                 t("col_gender"): t("male") if case["inputs"]["GENDER"] == 1 else t("female"),
                 t("col_count"): case["count"],

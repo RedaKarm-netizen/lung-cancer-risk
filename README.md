@@ -35,7 +35,10 @@ Dummy baseline ("always predict cancer"): 85.7% accuracy — which is why accura
 
 ## Interactive demo features
 
-- Live prediction: result and gauge update as any sidebar answer changes (gender, age slider, smoking toggle, 12 symptom radios). 0 symptoms shows a `<5%` low-risk floor (the survey has no 0–1 symptom patients); 1 symptom shows an amber "outside training range" warning.
+- Interactive demo features
+
+- Live prediction: the patient enters their name and age (plus gender, smoking toggle, 12 symptom radios); result and gauge update as any answer changes. 0 symptoms shows a `<5%` low-risk floor (the survey has no 0–1 symptom patients); 1 symptom shows an amber "outside training range" warning.
+- Submit & PDF: pressing **Submit** prepares a one-page PDF report (patient name/age, inputs, result, threshold, top 3 SHAP factors, date, disclaimer) with a download button and a **Send PDF on WhatsApp** button — on mobile it attaches the PDF via the share sheet; on PC the PDF downloads and WhatsApp opens to attach it manually.
 - Case log & stats: save cases, compare two side by side, load 4 demo cases, view aggregate risk and most frequent factors (session-only, nothing stored on a server).
 - Performance tab: cross-validation (incl. repeated 5×5), hold-out test (bootstrap CI, confusion matrix), balancing ablation (incl. cost analysis), diagnostics (ROC/PR, calibration, SHAP).
 - "When the model fails" tab: test errors, validation error count, known blind spots.
