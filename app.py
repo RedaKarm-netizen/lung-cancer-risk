@@ -336,68 +336,71 @@ st.markdown(
 @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@300;400;600;700&family=Cairo:wght@400;600;700&display=swap');
 :root{--bg:#0e1117;--surface:#161b25;--surface2:#1e2535;--border:#2a3347;
       --accent:#e63946;--accent2:#00c9a7;--text:#dce6f0;--muted:#6a7d96;}
+html{font-size:17px!important;}
 html,body,[class*="css"]{font-family:'Nunito',sans-serif;background:var(--bg)!important;color:var(--text);}
 .stApp{background:var(--bg)!important;}
-.main .block-container{padding-top:1.1rem;max-width:1120px;margin:0 auto;}
+.stMainBlockContainer,.main .block-container,[data-testid="stMainBlockContainer"]{
+    padding:1.1rem 2rem 2rem!important;max-width:100%!important;}
 [data-testid="stSidebar"]{background:var(--surface)!important;border-right:1px solid var(--border);}
 [data-testid="stSidebar"] *{color:var(--text)!important;}
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.55rem;}
-[data-testid="stSidebar"] label{font-size:.78rem!important;letter-spacing:.05em;
+[data-testid="stSidebar"] label{font-size:.82rem!important;letter-spacing:.05em;
     text-transform:uppercase;color:var(--muted)!important;font-weight:700!important;margin-bottom:0!important;}
 [data-testid="stSidebar"] .stRadio>div{gap:.4rem;}
-[data-testid="stSidebar"] .stSlider{padding-bottom:0;}
-.st-key-predwrap{max-width:760px;margin:0 auto;}
+[data-testid="stSidebar"] input{font-size:.95rem!important;}
+.st-key-predwrap{max-width:100%;margin:0 auto;}
 .placeholder{background:var(--surface);border:1px dashed var(--border);border-radius:16px;
-    padding:34px 22px;text-align:center;color:var(--muted);font-size:.95rem;line-height:1.7;}
+    padding:44px 24px;text-align:center;color:var(--muted);font-size:1.1rem;line-height:1.7;}
 .stTabs [data-baseweb="tab-list"]{background:var(--surface)!important;border-radius:10px;
-    padding:4px;gap:4px;border:1px solid var(--border);width:fit-content;max-width:100%;flex-wrap:wrap;}
-.stTabs [data-baseweb="tab"]{font-weight:700!important;font-size:.82rem!important;
+    padding:5px;gap:5px;border:1px solid var(--border);width:100%;max-width:100%;flex-wrap:wrap;}
+.stTabs [data-baseweb="tab"]{font-weight:700!important;font-size:.92rem!important;
     letter-spacing:.04em;color:var(--muted)!important;background:transparent!important;
-    border-radius:8px!important;padding:8px 16px!important;border:none!important;}
+    border-radius:8px!important;padding:10px 18px!important;border:none!important;}
 .stTabs [aria-selected="true"]{background:var(--accent)!important;color:white!important;}
 [data-testid="stDataFrame"]{border-radius:10px;overflow:hidden;}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;
-     padding:18px 20px;text-align:center;}
-.kpi .lbl{font-size:.68rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+     padding:20px 22px;text-align:center;}
+.kpi .lbl{font-size:.77rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
           color:var(--muted);margin-bottom:6px;}
-.kpi .val{font-family:'Bebas Neue',sans-serif;font-size:2.2rem;color:var(--accent2);line-height:1;}
+.kpi .val{font-family:'Bebas Neue',sans-serif;font-size:2.6rem;color:var(--accent2);line-height:1;}
 .kpi .val.danger{color:var(--accent);}
-.result{border-radius:16px;padding:18px 24px;text-align:center;max-width:760px;margin:0 auto;}
+.result{border-radius:16px;padding:22px 26px;text-align:center;max-width:100%;margin:0 auto;}
 .result.high{background:linear-gradient(135deg,#3a0a0e,#5c1016);border:1px solid var(--accent);}
 .result.low{background:linear-gradient(135deg,#022e28,#034a3e);border:1px solid var(--accent2);}
-.result .lbl{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:.1em;line-height:1.05;}
-.result .sub{font-size:.88rem;opacity:.85;margin-top:6px;}
-.sec{font-family:'Bebas Neue',sans-serif;font-size:1.3rem;letter-spacing:.08em;
+.result .lbl{font-family:'Bebas Neue',sans-serif;font-size:2.3rem;letter-spacing:.1em;line-height:1.05;}
+.result .sub{font-size:1rem;opacity:.85;margin-top:6px;}
+.sec{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.08em;
      border-bottom:2px solid var(--border);padding-bottom:6px;margin:6px 0 14px;}
 .factor{display:flex;justify-content:space-between;align-items:center;
         background:var(--surface);border:1px solid var(--border);border-radius:10px;
-        padding:9px 14px;margin-bottom:8px;font-size:.88rem;}
+        padding:9px 14px;margin-bottom:8px;font-size:.95rem;}
 .factor .name{font-weight:700;}
-.pill{border-radius:20px;padding:3px 12px;font-size:.76rem;font-weight:700;}
+.pill{border-radius:20px;padding:3px 12px;font-size:.82rem;font-weight:700;}
 .pill.up{background:rgba(230,57,70,.18);color:#f08080;}
 .pill.down{background:rgba(0,201,167,.16);color:#4fe0c4;}
-.pushrow{display:flex;align-items:center;gap:8px;direction:ltr;margin-bottom:7px;font-size:.8rem;}
+.pushrow{display:flex;align-items:center;gap:10px;direction:ltr;margin-bottom:9px;font-size:.92rem;}
 .pushname{width:34%;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.pushbar{position:relative;flex:1;height:12px;background:#1e2535;border-radius:6px;}
+.pushbar{position:relative;flex:1;height:14px;background:#1e2535;border-radius:7px;}
 .pushaxis{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#2a3347;}
 .pushfill{position:absolute;top:0;height:100%;border-radius:6px;}
 .pushfill.up{left:50%;background:#e63946;}
 .pushfill.down{right:50%;background:#00c9a7;}
-.pushval{width:64px;text-align:right;color:#6a7d96;font-variant-numeric:tabular-nums;}
+.pushval{width:70px;text-align:right;color:#6a7d96;font-variant-numeric:tabular-nums;}
 .stButton > button,.stDownloadButton > button,.stLinkButton > a{background:linear-gradient(135deg,var(--accent),#b5121f)!important;
     color:white!important;border:none!important;border-radius:10px!important;
-    font-family:'Bebas Neue','Cairo',sans-serif!important;font-size:1rem!important;
+    font-family:'Bebas Neue','Cairo',sans-serif!important;font-size:1.15rem!important;
     letter-spacing:.08em!important;box-shadow:0 4px 18px rgba(230,57,70,.3)!important;}
 .stLinkButton > a{background:linear-gradient(135deg,#128c4a,#0b6b37)!important;}
 .stButton > button:hover,.stDownloadButton > button:hover{opacity:.88;}
 @media (max-width:640px){
-  .main .block-container{padding:1rem .7rem!important;}
+  html{font-size:16px!important;}
+  .stMainBlockContainer,.main .block-container,[data-testid="stMainBlockContainer"]{padding:1rem .7rem!important;}
   .kpi{padding:12px 10px;}
-  .kpi .val{font-size:1.5rem;}
-  .result .lbl{font-size:1.35rem;}
+  .kpi .val{font-size:1.8rem;}
+  .result .lbl{font-size:1.6rem;}
   .result{padding:14px 12px;}
   .pushname{width:40%;}
-  .sec{font-size:1.1rem;}
+  .sec{font-size:1.2rem;}
 }
 </style>
 """ + (f"<style>{rtl_css}</style>" if rtl_css else ""),
@@ -462,7 +465,7 @@ def gauge_svg(value: float, colour: str, text: str) -> str:
     label = t("gauge_label")
     return f"""
 <div style="display:flex;justify-content:center;margin-top:12px">
-<svg viewBox="0 0 200 126" width="215" style="max-width:100%;overflow:visible">
+<svg viewBox="0 0 200 126" width="290" style="max-width:100%;overflow:visible">
   <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="#1e2535" stroke-width="16" stroke-linecap="round"/>
   <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="{colour}" stroke-width="16"
         stroke-linecap="round" stroke-dasharray="{length:.1f}" stroke-dashoffset="{offset:.1f}"
@@ -488,7 +491,7 @@ def push_chart(contribution: pd.Series) -> str:
         )
     return (
         f"<div style='background:#161b25;border:1px solid #2a3347;border-radius:10px;"
-        f"padding:12px 14px;margin:12px auto;max-width:760px'>"
+        f"padding:16px 20px;margin:14px auto;max-width:100%'>"
         f"<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
         f"color:#6a7d96;margin-bottom:8px'>{t('push_title')}</div>{''.join(rows)}</div>"
     )
@@ -659,17 +662,17 @@ def whatsapp_pdf_share(pdf_bytes: bytes, filename: str, caption: str, button_lab
 
 st.markdown(
     f"""
-<div style="display:flex;align-items:center;gap:14px">
-  <div style="font-size:2.5rem;line-height:1">🫁</div>
+<div style="display:flex;align-items:center;gap:16px">
+  <div style="font-size:3rem;line-height:1">🫁</div>
   <div>
-    <div style="font-family:'Bebas Neue','Cairo',sans-serif;font-size:2.2rem;letter-spacing:.12em">
+    <div style="font-family:'Bebas Neue','Cairo',sans-serif;font-size:2.7rem;letter-spacing:.12em">
       {t('app_title')}</div>
-    <div style="font-size:.78rem;color:#6a7d96;letter-spacing:.06em;text-transform:uppercase">
+    <div style="font-size:.9rem;color:#6a7d96;letter-spacing:.06em;text-transform:uppercase">
       {t('header_sub')}</div>
   </div>
 </div>
-<div style="background:#1e2535;border:1px solid #f4a261;border-radius:10px;padding:12px 18px;
-            margin:12px 0;font-size:.84rem">
+<div style="background:#1e2535;border:1px solid #f4a261;border-radius:10px;padding:14px 20px;
+            margin:14px 0;font-size:.98rem">
   {t('disclaimer')}
 </div>
 """,
@@ -683,8 +686,8 @@ YN_LABELS = lambda value: t("yes") if value == "Yes" else t("no")
 
 with st.sidebar:
     st.markdown(
-        f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.3rem;letter-spacing:.12em;"
-        f"border-bottom:1px solid #2a3347;padding-bottom:10px;margin-bottom:16px'>{t('sidebar_title')}</div>",
+        f"<div style='font-family:Bebas Neue,Cairo,sans-serif;font-size:1.5rem;letter-spacing:.12em;"
+        f"border-bottom:1px solid #2a3347;padding-bottom:10px;margin-bottom:14px'>{t('sidebar_title')}</div>",
         unsafe_allow_html=True,
     )
     patient_name = st.text_input(
@@ -694,10 +697,12 @@ with st.sidebar:
         t("gender"), ["Male", "Female"], horizontal=True, key="gender_w",
         format_func=lambda v: t(v.lower()),
     )
-    age = st.slider(t("age"), 20, 90, 55)
+    age = st.number_input(
+        t("age"), min_value=1, max_value=120, value=55, step=1, key="age_w"
+    )
 
     st.markdown(
-        f"<div style='font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
+        f"<div style='font-size:.78rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;"
         f"color:#6a7d96;margin:12px 0 8px;border-top:1px solid #2a3347;padding-top:12px'>"
         f"{t('symptoms_sec')}</div>",
         unsafe_allow_html=True,
